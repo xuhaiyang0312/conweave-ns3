@@ -1316,10 +1316,10 @@ int main(int argc, char *argv[]) {
                 // set pfc
                 uint64_t delay =
                     DynamicCast<QbbChannel>(dev->GetChannel())->GetDelay().GetTimeStep();
-                uint32_t headroom = rate * delay / 8 / 1000000000 * 2 + 2 * sw->m_mmu->MTU;
+                uint32_t headroom = rate * delay / 8 / 1000000000 * 2 + 2 * sw->m_mmu->MTU;//MTU:Maximum Transmission Unit
                 sw->m_mmu->ConfigHdrm(j, headroom);
             }
-            sw->m_mmu->ConfigNPort(sw->GetNDevices() - 1);
+            sw->m_mmu->ConfigNPort(sw->GetNDevices() - 1);//mmu:Memory Management Unit
             sw->m_mmu->ConfigBufferSize(buffer_size * 1024 *
                                         1024);  // default 0, specify in run.py!!
             sw->m_mmu->node_id = sw->GetId();
@@ -1456,7 +1456,7 @@ int main(int argc, char *argv[]) {
      * @brief get BDP and delay
      */
     maxRtt = maxBdp = 0;
-    fprintf(stderr, "node_num=%d\n", node_num);
+    cout<<stderr<<" node_num="<< node_num<<endl;
     for (uint32_t i = 0; i < node_num; i++) {
         if (n.Get(i)->GetNodeType() != 0) continue;
         for (uint32_t j = i + 1; j < node_num; j++) {
@@ -1475,7 +1475,7 @@ int main(int argc, char *argv[]) {
             if (rtt > maxRtt) maxRtt = rtt;
         }
     }
-    fprintf(stderr, "maxRtt: %lu, maxBdp: %lu\n", maxRtt, maxBdp);
+    cout<<stderr<<","<<"maxRtt:"<< maxRtt<< " maxBdp: "<< maxBdp<<endl;
     assert(maxBdp == irn_bdp_lookup);
 
     std::cout << "Configuring switches" << std::endl;

@@ -138,11 +138,12 @@ def main():
         for line in f.readlines():
             for topo in topo2bdp.keys():
                 if topo in line:
+                    print(1)
                     parsed_line = line.replace("\n", "").split(',')
                     config_id = parsed_line[1]
                     cc_mode = cc_modes[int(parsed_line[2])]
                     lb_mode = lb_modes[int(parsed_line[3])]
-
+                    print(lb_mode)
                     # filter only for ConWeave
                     if lb_mode != "conweave":
                         continue
@@ -162,8 +163,9 @@ def main():
                     else:
                         map_key_to_id[key].append([config_id, lb_mode])
 
-    
+    print(2)
     for k, v in map_key_to_id.items():
+        print(3)
         ################## Queue Storage ##################
         fig = plt.figure(figsize=(4, 4))
         ax = fig.add_subplot(111)
