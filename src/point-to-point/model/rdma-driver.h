@@ -19,6 +19,12 @@ public:
 	// trace
 	TracedCallback<Ptr<RdmaQueuePair> > m_traceQpComplete;
 
+	// trace
+	TracedCallback<Ptr<RdmaQueuePair> > m_traceStartTransmit;
+
+	// trace
+	TracedCallback<uint32_t> m_traceSemiComplete;
+	
 	static TypeId GetTypeId (void);
 	RdmaDriver();
 
@@ -33,14 +39,25 @@ public:
 	void SetRdmaHw(Ptr<RdmaHw> rdma);
 
 	// add a queue pair
-	void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt, int32_t flow_id);
+	void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt, int32_t flow_id, uint32_t pathId);
 	
+	void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt, int32_t flow_id){
+		this->AddQueuePair(size, pg, _sip, _dip, _sport, _dport, win, baseRtt, flow_id, 0 );
+	}
+
+
 	void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt) {
 		this->AddQueuePair(size, pg, _sip, _dip, _sport, _dport, win, baseRtt, -1);
 	}
 
 	// callback when qp completes
 	void QpComplete(Ptr<RdmaQueuePair> q);
+
+	// callback when qp Start Transmiting
+	void QpStartTransmit(Ptr<RdmaQueuePair> q);
+
+	// callback when qp Semi-Complete
+	void QpSemiComplete(uint32_t flowId);
 };
 
 } // namespace ns3

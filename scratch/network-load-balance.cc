@@ -78,11 +78,12 @@ bool conweave_pathAwareRerouting = true;
 
 /*------------------------ simulation variables -----------------------------*/
 uint64_t one_hop_delay = 1000;  // nanoseconds
-uint32_t cc_mode = 1;           // mode for congestion control, 1: DCQCN
+uint32_t cc_mode = 1;           // mode for congestion control, 1: DCQCN, 2: PCN
 bool enable_qcn = true, enable_pfc = true, use_dynamic_pfc_threshold = true;
 uint32_t packet_payload_size = 1000, l2_chunk_size = 0, l2_ack_interval = 0;
 double pause_time = 5;  // PFC pause, microseconds
 double flowgen_start_time = 2.0, flowgen_stop_time = 2.5, simulator_extra_time = 0.1;
+double w_min = 0.0078125, w_max = 0.5;
 // queue length monitoring time is not used in this simulator
 // uint32_t qlen_dump_interval = 100000000, qlen_mon_interval = 1000;  // ns
 uint64_t qlen_mon_start;               // ns
@@ -121,6 +122,8 @@ double rate_decrease_interval = 4;
 uint32_t fast_recovery_times = 1;
 std::string rate_ai, rate_hai, min_rate = "100Mb/s";
 std::string dctcp_rate_ai = "1000Mb/s";
+
+uint32_t cnp_interval = 50;
 
 bool clamp_target_rate = false, l2_back_to_zero = false;
 double error_rate_per_link = 0.0;
@@ -474,7 +477,7 @@ void qp_finish(FILE *fout, Ptr<RdmaQueuePair> q) {
                          IntHeader::GetStaticSize());  // translate to the minimum bytes required
                                                        // (with header but no INT)
     uint64_t standalone_fct = base_rtt + total_bytes * 8000000000lu / b;
-
+    
     // XXX: remove rxQP from the receiver
     Ptr<Node> dstNode = n.Get(did);
     Ptr<RdmaDriver> rdma = dstNode->GetObject<RdmaDriver>();
@@ -504,6 +507,72 @@ void get_pfc(FILE *fout, Ptr<QbbNetDevice> dev, uint32_t type) {
             dev->GetNode()->GetNodeType(), dev->GetIfIndex(), type);
 }
 
+// void PathSelection(Ptr<Node> srcNode, Ptr<Node> dstNode)
+// {
+//     assert(srcNode->GetNodeType()==0 && dstNode->GetNodeType()==0);
+//     uint32_t srcAddress = serverAddress[srcNode->GetId()].Get();
+//     uint32_t srcTorId = Settings::hostIp2SwitchId[srcAddress];
+//     Ptr<Node> srcTorNode = n.Get(srcTorId);
+//     Ptr<SwitchNode> srcTor = DynamicCast<SwitchNode>(srcTorNode);  // switch
+//     std::map<uint32_t, std::set<uint32_t> > RoutingTable = srcTor->m_mmu->m_ecmpRouting.m_ecmpRoutingTable;
+
+//     uint32_t dstAddress = serverAddress[dstNode->GetId()].Get();
+//     uint32_t dstTorId = Settings::hostIp2SwitchId[dstAddress];
+//     Ptr<Node> dstTorNode = n.Get(dstTorId);
+//     Ptr<SwitchNode> dstTor = DynamicCast<SwitchNode>(dstTorNode);  // switch
+//     std::set<uint32_t> pathIds= RoutingTable[dstTorId];
+//     uint32_t selectedPath = 0;
+//     uint32_t selectedPathRate = -1;
+//     for(auto pathId : pathIds)//起始地到目的地的路径列表
+//     {
+//         std::vector<double> bwVec;
+//         uint32_t hostId = srcNode->GetId();
+        
+//         Ptr<SwitchNode> curNode = srcTor;
+//         uint32_t pktType = 1;//数据报
+//         double hostTorRate = DynamicCast<QbbNetDevice>(srcNode->GetDevice(1))->GetDataRate().GetBitRate();
+//         bwVec.push_back(hostTorRate);
+//         for(uint32_t k = 0 ;k<4;k++){
+//             if(k==0){
+//                 double realBWTor = curNode->GetTorRate(hostId,1);
+//                 if(realBWTor >0 ){
+//                     bwVec.push_back(realBWTor);
+//                 }
+//             }else{
+//                 double realBWPkt = curNode->GetPktRate(hostId,1);
+//                 if(realBWPkt>0 ){
+//                     bwVec.push_back(realBWPkt);
+//                 }
+//             }
+//             //获取每个路径的实时速率
+//             uint32_t outDev = curNode->m_mmu->m_ecmpRouting.GetOutPortFromPath(pathId, k);//对于这条路径上第k个交换机节点，获取这条路径的下一个出口
+//             Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(curNode->GetDevice(outDev));
+//             Ptr<QbbChannel> channel = DynamicCast<QbbChannel>(dev->GetChannel());
+           
+//             bwVec.push_back(dev->GetDataRate().GetBitRate());//每条链路的带宽
+
+//             Ptr<NetDevice> devChannel =   (channel->GetDevice(0));
+//             if(devChannel == dev ){
+//                 devChannel =   channel->GetDevice(1);
+//             }
+//             Ptr<SwitchNode> nextNode = DynamicCast<SwitchNode>(devChannel ->GetNode());
+//             std::cout<<curNode->GetId()<<" --> "<<nextNode->GetId ()<<"\n";
+//             curNode = nextNode;
+//             if(nextNode->GetId() == dstTorId){
+//                 //获取目的地和其Tor之间的带宽
+//                 double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate();
+//                 bwVec.push_back(dstTorRate); 
+//                 break;
+//             }
+//         }
+//          //计算该条路径的等效带宽
+//          double finalBW = bwVec[std::min_element(bwVec.begin(),bwVec.end()) - bwVec.begin()];
+//         if(finalBW > selectedPathRate){
+//             selectedPathRate = finalBW;
+//             selectedPath = pathId;
+//         }
+//     }
+// }
 /*******************************************************************/
 #if (false)
 
@@ -946,7 +1015,13 @@ int main(int argc, char *argv[]) {
             } else if (key.compare("CC_MODE") == 0) {
                 conf >> cc_mode;
                 std::cerr << "CC_MODE\t\t" << cc_mode << '\n';
-            } else if (key.compare("RATE_DECREASE_INTERVAL") == 0) {
+            } else if (key.compare("W_MIN") == 0) {
+                conf >> w_min;
+                std::cerr << "W_MAX\t\t" << w_min << '\n';
+            }else if (key.compare("W_MAX") == 0) {
+                conf >> w_max;
+                std::cerr << "W_MAX\t\t" << w_max << '\n';
+            }else if (key.compare("RATE_DECREASE_INTERVAL") == 0) {
                 double v;
                 conf >> v;
                 rate_decrease_interval = v;
@@ -1036,7 +1111,10 @@ int main(int argc, char *argv[]) {
             } else if (key.compare("BUFFER_SIZE") == 0) {
                 conf >> buffer_size;
                 std::cerr << "BUFFER_SIZE\t\t\t\t" << buffer_size << '\n';
-            } else if (key.compare("QLEN_MON_FILE") == 0) {
+            } else if (key.compare("CNP_INTERVAL") == 0) {
+                conf >> cnp_interval;
+                std::cerr << "CNP_INTERVAL\t\t\t\t" << cnp_interval << '\n';
+            }else if (key.compare("QLEN_MON_FILE") == 0) {
                 conf >> qlen_mon_file;
                 std::cerr << "QLEN_MON_FILE\t\t\t\t" << qlen_mon_file << '\n';
             } else if (key.compare("VOQ_MON_FILE") == 0) {
@@ -1134,8 +1212,8 @@ int main(int argc, char *argv[]) {
     else if (cc_mode == 3)  // hpcc, use int
         IntHeader::mode = 0;
     else  // others, no extra header
-        IntHeader::mode = 5;
-
+        IntHeader::mode = 0;
+        // IntHeader::mode = 5;
     /**
      * @brief open topology config, input-flows config.
      */
@@ -1150,6 +1228,7 @@ int main(int argc, char *argv[]) {
     Settings::host_num = node_num - switch_num;
     Settings::switch_num = switch_num;
     Settings::lb_mode = lb_mode;
+    Settings::cc_mode = cc_mode;
     Settings::packet_payload = packet_payload_size;
     // Settings::MTU = packet_payload_size + 48;  // for simplicity
     /*------------------------------------*/
@@ -1345,7 +1424,7 @@ int main(int argc, char *argv[]) {
      * [-]initial_alpha_value(1023) -
      * [RateDecreaseInterval]rate_reduce_monitor_period(4) - Minimal interval for rate reduction for
      *a flow. If a CNP is received during the interval, the flow rate is reduced at the beginning of
-     *the next rate_reduce_monitor_period interval to (1-Alpha/Gd)*CurrentRate. rpg_gd is given as
+     *the next rate_reduce_monitor_period interval to (1-AlpQCNha/Gd)*CurrentRate. rpg_gd is given as
      *log2(Gd), where Gd may only be powers of 2.
      * [-]rpg_gd(11) - If an CNP is received, the flow rate is reduced at the beginning of the next
      *rate_reduce_monitor_period interval to (1-Alpha/Gd)*CurrentRate.
@@ -1366,6 +1445,7 @@ int main(int argc, char *argv[]) {
     std::map<std::string, uint32_t> topo2bdpMap;
     topo2bdpMap[std::string("leaf_spine_128_100G_OS2")] = 104000;  // RTT=8320
     topo2bdpMap[std::string("fat_k8_100G_OS2")] = 156000;      // RTT=12480 --> all 100G links
+    topo2bdpMap[std::string("topology_40G_OS2")] = 153000; 
 
     // topology_file
     bool found_topo2bdpMap = false;
@@ -1400,6 +1480,9 @@ int main(int argc, char *argv[]) {
             rdmaHw->SetAttribute("L2ChunkSize", UintegerValue(l2_chunk_size));
             rdmaHw->SetAttribute("L2AckInterval", UintegerValue(l2_ack_interval));
             rdmaHw->SetAttribute("CcMode", UintegerValue(cc_mode));
+            rdmaHw->SetAttribute("WMin", DoubleValue(w_min));
+            rdmaHw->SetAttribute("WMax", DoubleValue(w_max));
+            rdmaHw->SetAttribute("CNPGenerationInterval", UintegerValue(cnp_interval));
             rdmaHw->SetAttribute("RateDecreaseInterval", DoubleValue(rate_decrease_interval));
             rdmaHw->SetAttribute("MinRate", DataRateValue(DataRate(min_rate)));
             rdmaHw->SetAttribute("Mtu", UintegerValue(packet_payload_size));
@@ -1416,6 +1499,7 @@ int main(int argc, char *argv[]) {
             rdmaHw->SetAttribute("IrnRtoHigh", TimeValue(MicroSeconds(320)));  // 1930
             rdmaHw->SetAttribute("IrnRtoLow", TimeValue(MicroSeconds(100)));   // 454
             rdmaHw->SetAttribute("IrnBdp", UintegerValue(irn_bdp_lookup));
+            
             // Monitoring CNP Marking frequency of DCQCN
             if (cc_mode == 1) {
                 Simulator::Schedule(NanoSeconds(cnp_mon_start), &cnp_freq_monitoring, cnp_output,
@@ -1497,7 +1581,7 @@ int main(int argc, char *argv[]) {
     }
 
     /* config load balancer's switches using ToR-to-ToR routing */
-    if (lb_mode == 3 || lb_mode == 6 || lb_mode == 9) {  // Conga, Letflow, Conweave
+    if (lb_mode == 3 || lb_mode == 6 || lb_mode == 9 || lb_mode==0) {  // Conga, Letflow, Conweave
         NS_LOG_INFO("Configuring Load Balancer's Switches");
         for (auto &pair : link_pairs) {
             Ptr<Node> probably_host = n.Get(pair.first);
@@ -1546,7 +1630,7 @@ int main(int argc, char *argv[]) {
                         uint8_t path_ports[4] = {0, 0, 0, 0};  // interface is always large than 0
                         vector<Ptr<Node>> nexts1 = j->second;
                         for (auto next1 : nexts1) {
-                            uint32_t outPort1 = nbr2if[nodeSrc][next1].idx;
+                            uint32_t outPort1 = nbr2if[nodeSrc][next1].idx; //17 = nbr2if[128][136].idx
                             auto nexts2 = nextHop[next1][dst];
                             if (nexts2.size() == 1 && nexts2[0]->GetId() == swDstId) {
                                 // this destination has 2-hop distance
@@ -1557,6 +1641,10 @@ int main(int argc, char *argv[]) {
                                 path_ports[0] = (uint8_t)outPort1;
                                 path_ports[1] = (uint8_t)outPort2;
                                 pathId = *((uint32_t *)path_ports);
+                                if (lb_mode == 0) {
+                                    swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                        .insert(pathId);
+                                }
                                 if (lb_mode == 3) {
                                     swSrc->m_mmu->m_congaRouting.m_congaRoutingTable[swDstId]
                                         .insert(pathId);
@@ -1587,6 +1675,10 @@ int main(int argc, char *argv[]) {
                                     path_ports[1] = (uint8_t)outPort2;
                                     path_ports[2] = (uint8_t)outPort3;
                                     pathId = *((uint32_t *)path_ports);
+                                    if (lb_mode == 0) {
+                                        swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                            .insert(pathId);
+                                    }
                                     if (lb_mode == 3) {
                                         swSrc->m_mmu->m_congaRouting.m_congaRoutingTable[swDstId]
                                             .insert(pathId);
@@ -1622,6 +1714,10 @@ int main(int argc, char *argv[]) {
                                         path_ports[2] = (uint8_t)outPort3;
                                         path_ports[3] = (uint8_t)outPort4;
                                         pathId = *((uint32_t *)path_ports);
+                                        if (lb_mode == 0) {
+                                            swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                                .insert(pathId);
+                                        }
                                         if (lb_mode == 3) {
                                             swSrc->m_mmu->m_congaRouting
                                                 .m_congaRoutingTable[swDstId]
@@ -1681,6 +1777,9 @@ int main(int argc, char *argv[]) {
                 Ptr<Node> node = i->first;
                 Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(node);  // switch
                 NS_LOG_INFO("Switch Info - ID:%u, ToR:%d\n" % (sw->GetId(), sw->m_isToR));
+                if (lb_mode == 0) {
+                    sw->m_mmu->m_ecmpRouting.SetSwitchInfo(sw->m_isToR, sw->GetId());
+                }
                 if (lb_mode == 3) {
                     sw->m_mmu->m_congaRouting.SetConstants(conga_dreTime, conga_agingTime,
                                                            conga_flowletTimeout, conga_quantizeBit,
@@ -1702,8 +1801,67 @@ int main(int argc, char *argv[]) {
             }
         }
 
+        //构造虚拟路径
+        // for (uint32_t i = 0; i < node_num; i++) {
+        //     if (n.Get(i)->GetNodeType() == 0) {
+        //         Ptr<Node> node = n.Get(i);
+        //         uint32_t trueAddress = serverAddress[i].Get();
+        //         uint32_t torId = Settings::hostIp2SwitchId[trueAddress];
+        //         Ptr<Node> swNode = n.Get(torId);
+        //         Ptr<SwitchNode> tor = DynamicCast<SwitchNode>(swNode);  // switch
+        //         std::map<uint32_t, std::set<uint32_t> > RoutingTable = tor->m_mmu->m_ecmpRouting.m_ecmpRoutingTable;
+        //         for(auto j =RoutingTable.begin();j != RoutingTable.end();j++){
+        //             uint32_t swDstId = j->first;
+        //             Ptr<Node> swDstNode = n.Get(swDstId);//目的switch
+        //             std::set<uint32_t> pathIds= RoutingTable[swDstId];
+        //             for(auto pathId : pathIds)//起始地到目的地的路径列表
+        //             {
+        //                 std::vector<double> bwVec;
+        //                 uint32_t hostId = node->GetId();
+                        
+        //                 Ptr<SwitchNode> curNode = tor;
+        //                 uint32_t pktType = 1;//数据报
+        //                 double hostTorRate = DynamicCast<QbbNetDevice>(node->GetDevice(1))->GetDataRate().GetBitRate();
+        //                 bwVec.push_back(hostTorRate);
+        //                 for(uint32_t k = 0 ;k<4;k++){
+        //                     if(k==0){
+        //                         double realBWTor = curNode->GetTorRate(hostId);
+        //                         bwVec.push_back(realBWTor);
+        //                     }else{
+        //                         double realBWPkt = curNode->GetPktRate(hostId);
+        //                         bwVec.push_back(realBWPkt);
+        //                     }
+        //                     //获取每个路径的实时速率
+        //                     uint32_t outDev = curNode->m_mmu->m_ecmpRouting.GetOutPortFromPath(pathId, k);//对于这条路径上第k个交换机节点，获取这条路径的下一个出口
+        //                     Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(curNode->GetDevice(outDev));
+        //                     Ptr<QbbChannel> channel = DynamicCast<QbbChannel>(dev->GetChannel());
+                           
+        //                     bwVec.push_back(dev->GetDataRate().GetBitRate());//每条链路的带宽
+
+        //                     Ptr<NetDevice> devChannel =   (channel->GetDevice(0));
+        //                     if(devChannel == dev ){
+        //                         devChannel =   channel->GetDevice(1);
+        //                     }
+        //                     Ptr<SwitchNode> nextNode = DynamicCast<SwitchNode>(devChannel ->GetNode());
+        //                     std::cout<<curNode->GetId()<<" --> "<<nextNode->GetId ()<<"\n";
+        //                     curNode = nextNode;
+        //                     if(nextNode->GetId() == swDstId){
+        //                         //获取目的地和其Tor之间的带宽
+        //                         double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate();
+        //                         bwVec.push_back(dstTorRate); 
+        //                         break;
+        //                     }
+        //                     //计算该条路径的等效带宽
+        //                     double finalBW = bwVec[std::min_element(bwVec.begin(),bwVec.end()) - bwVec.begin()];s
+        //                 }
+
+        //             }
+        //         }
+        //     }
+        // }
+
         // schedule conga timeout monitor
-        if (lb_mode == 3) {  // CONGA
+         if (lb_mode == 3) {  // CONGA
             Simulator::Schedule(Seconds(flowgen_stop_time + simulator_extra_time),
                                 conga_history_print);
         }
@@ -1795,6 +1953,13 @@ int main(int argc, char *argv[]) {
     /*-----------------------------------------------------------------------------*/
     /*----- we don't need below. Just we can enforce to close this simulation. -----*/
     /*-----------------------------------------------------------------------------*/
+    for (uint32_t i = 0; i < node_num; i++) {
+        if (n.Get(i)->GetNodeType() == 0) continue;
+        Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(n.Get(i));
+        std::cerr<<"node "<<sw->GetId();
+        // sw->PrintTorTable();
+        // sw->PrintPktTable();
+    }
     Simulator::Destroy();
     NS_LOG_INFO("Total number of packets: " << RdmaHw::nAllPkts);
     NS_LOG_INFO("Done.");

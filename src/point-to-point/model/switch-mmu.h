@@ -10,6 +10,7 @@
 #include "ns3/conga-routing.h"
 #include "ns3/conweave-routing.h"
 #include "ns3/letflow-routing.h"
+#include "ns3/ecmp-routing.h"
 #include "ns3/settings.h"
 
 
@@ -76,6 +77,7 @@ class SwitchMmu : public Object {
     uint32_t GetIngressSP(uint32_t port, uint32_t pgIndex);
     uint32_t GetEgressSP(uint32_t port, uint32_t qIndex);
 
+    void SetPN(uint32_t port, uint32_t qIndex);
     // config
     uint32_t node_id;
 
@@ -106,6 +108,8 @@ class SwitchMmu : public Object {
         for (int i = 0; i < pCnt; i++) m_pg_hdrm_limit[i] = v;
         InitSwitch();
     }
+    /*------------ Conga Objects-------------*/
+    EcmpRouting m_ecmpRouting;
 
     /*------------ Conga Objects-------------*/
     CongaRouting m_congaRouting;
@@ -135,6 +139,10 @@ class SwitchMmu : public Object {
     uint32_t m_usedEgressQSharedBytes[pCnt][qCnt];
     uint32_t m_usedEgressPortBytes[pCnt];
     uint32_t m_usedEgressSPBytes[4];
+
+    
+    uint32_t m_PN[pCnt][qCnt]; //PN number of ECN, number of packets in the queue, only for pcn
+    uint32_t m_curPktNum[pCnt][qCnt]; //the current number of packets in the egress queue
 
     // ingress params
     uint32_t m_buffer_cell_limit_sp;  // ingress sp buffer threshold p.120

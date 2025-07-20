@@ -93,6 +93,11 @@ RdmaClient::GetTypeId (void)
                    IntegerValue (-1),
                    MakeIntegerAccessor (&RdmaClient::m_flow_id),
                    MakeIntegerChecker<int32_t> ())
+    .AddAttribute ("PathID",
+                    "Path ID",
+                    UintegerValue (0),
+                    MakeIntegerAccessor (&RdmaClient::m_path_id),
+                    MakeIntegerChecker<uint32_t> ())
   ;
   return tid;
 }
@@ -140,7 +145,7 @@ void RdmaClient::StartApplication (void)
   // get RDMA driver and add up queue pair
   Ptr<Node> node = GetNode();
   Ptr<RdmaDriver> rdma = node->GetObject<RdmaDriver>();
-  rdma->AddQueuePair(m_size, m_pg, m_sip, m_dip, m_sport, m_dport, m_win, m_baseRtt, m_flow_id);
+  rdma->AddQueuePair(m_size, m_pg, m_sip, m_dip, m_sport, m_dport, m_win, m_baseRtt, m_flow_id,m_path_id);
 }
 
 void RdmaClient::StopApplication ()

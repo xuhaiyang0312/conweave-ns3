@@ -31,7 +31,8 @@ VOQ_MON_FILE mix/output/{id}/{id}_out_voq.txt
 VOQ_MON_DETAIL_FILE mix/output/{id}/{id}_out_voq_per_dst.txt
 UPLINK_MON_FILE mix/output/{id}/{id}_out_uplink.txt
 CONN_MON_FILE mix/output/{id}/{id}_out_conn.txt
-EST_ERROR_MON_FILE mix/output/{id}/{id}_out_est_error.txt
+EST_ERROR_MON_FILE mix/output/{id}/{id}_out_est_error.txt    
+WQE_OUTPUT_FILE mix/output/{id}/{id}_out_fct.txt
 
 QLEN_MON_START {qlen_mon_start}
 QLEN_MON_END {qlen_mon_end}
@@ -99,6 +100,7 @@ cc_modes = {
     "hpcc": 3,
     "timely": 7,
     "dctcp": 8,
+    "pcn": 2,
 }
 
 lb_modes = {
@@ -379,18 +381,18 @@ def main():
     # run program
     print("Running simulation...")
     output_log = config_name.replace(".txt", ".log")
-    run_command = "./waf --run 'scratch/network-load-balance {config_name}' > {output_log} 2>&1".format(
+    run_command = "./waf --run 'scratch/schedule-main {config_name}' > {output_log} 2>&1".format(
         config_name=config_name, output_log=output_log)
     with open("./mix/.history", "a") as history:
         history.write(run_command + "\n")
         history.write(
-            "./waf --run 'scratch/network-load-balance' --command-template='gdb --args %s {config_name}'\n".format(
+            "./waf --run 'scratch/schedule-main' --command-template='gdb --args %s {config_name}'\n".format(
                 config_name=config_name)
         )
         history.write("\n")
 
     print(run_command)
-    os.system("./waf --run 'scratch/network-load-balance {config_name}' > {output_log} 2>&1".format(
+    os.system("./waf --run 'scratch/schedule-main {config_name}' > {output_log} 2>&1".format(
         config_name=config_name, output_log=output_log))
 
     ####################################################

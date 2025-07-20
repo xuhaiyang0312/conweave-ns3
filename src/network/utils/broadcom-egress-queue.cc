@@ -29,6 +29,7 @@
 #include "ns3/log.h"
 #include "ns3/simulator.h"
 #include "ns3/uinteger.h"
+#include "ns3/enqueue-ts-tag.h"
 
 #define MAP_KEY_EXISTS(map, key) (((map).find(key) != (map).end()))
 
@@ -143,7 +144,7 @@ BEgressQueue::DoDequeueRR(bool paused[])  // this is for switch only
             }
         }
 
-        m_traceBeqDequeue(p, qIndex);
+        m_traceBeqDequeue(p, qIndex);//记录出队列时，数据包p及其所在队列qIndex
         m_bytesInQueueTotal -= p->GetSize();
         m_bytesInQueue[qIndex] -= p->GetSize();
         if (qIndex != 0) {
@@ -168,7 +169,7 @@ bool BEgressQueue::Enqueue(Ptr<Packet> p, uint32_t qIndex) {
         NS_LOG_LOGIC("m_traceEnqueue (p)");
         m_traceEnqueue(p);
         m_traceBeqEnqueue(p, qIndex);
-
+        
         uint32_t size = p->GetSize();
         m_nBytes += size;
         m_nTotalReceivedBytes += size;

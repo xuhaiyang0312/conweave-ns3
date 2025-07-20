@@ -39,7 +39,7 @@ namespace ns3 {
 class CnHeader : public Header 
 {
 public:
-  CnHeader (const uint16_t fid, uint8_t qIndex, uint8_t ecnbits, uint16_t qfb, uint16_t total);
+  CnHeader (uint16_t sport, uint16_t dport,uint16_t pg,const uint16_t fid, uint8_t qIndex, uint8_t ecnbits, uint16_t qfb, uint16_t total, uint32_t m_recRate);
   //CnHeader (const uint16_t fid, uint8_t qIndex, uint8_t qfb);
   CnHeader ();
   virtual ~CnHeader ();
@@ -85,9 +85,11 @@ public:
 
 private:
   uint16_t sport, dport;
+  uint16_t pg;
   uint16_t m_fid;
   uint8_t m_qIndex;
   uint8_t m_ecnBits;
+  uint32_t m_recRate;
   union {
 	  struct {
 		  uint16_t m_qfb;

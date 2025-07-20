@@ -121,6 +121,10 @@ class Settings {
     // 0: flow ECMP, 2: DRILL, 3: Conga, 4: ConWeave
     static uint32_t lb_mode;
 
+    /* congestion control */
+    //     "dcqcn": 1, "hpcc": 3, "timely": 7, "dctcp": 8,"pcn": 2,
+    static uint32_t cc_mode;
+
     // for common setting
     static uint32_t packet_payload;
 

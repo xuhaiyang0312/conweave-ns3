@@ -46,6 +46,9 @@ RdmaQueuePair::RdmaQueuePair(uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, ui
     mlx.m_first_cnp = true;
     mlx.m_decrease_cnp_arrived = false;
     mlx.m_rpTimeStage = 0;
+
+    pcn.m_w = 0.5;
+
     hp.m_lastUpdateSeq = 0;
     for (uint32_t i = 0; i < sizeof(hp.keep) / sizeof(hp.keep[0]); i++) hp.keep[i] = 0;
     hp.m_incStage = 0;
@@ -74,6 +77,10 @@ RdmaQueuePair::RdmaQueuePair(uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, ui
     irn.m_recovery = false;
 
     m_timeout = MilliSeconds(4);
+
+    // callback for notifying WQEStartProcess
+	typedef Callback<void> WQEStartProcess;
+	WQEStartProcess m_WQEStartProcess;
 }
 
 void RdmaQueuePair::SetSize(uint64_t size) { m_size = size; }
@@ -189,6 +196,7 @@ RdmaRxQueuePair::RdmaRxQueuePair() {
     m_nackTimer = Time(0);
     m_milestone_rx = 0;
     m_lastNACK = 0;
+    m_lastRecTime = Time(0);
 }
 
 uint32_t RdmaRxQueuePair::GetHash(void) {

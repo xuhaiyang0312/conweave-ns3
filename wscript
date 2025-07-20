@@ -303,9 +303,9 @@ def configure(conf):
         env.append_value('CXXFLAGS', '-ftest-coverage')
         env.append_value('LINKFLAGS', '-lgcov')
 
-    if Options.options.build_profile == 'debug':
-        env.append_value('DEFINES', 'NS3_ASSERT_ENABLE')
-        env.append_value('DEFINES', 'NS3_LOG_ENABLE')
+    # if Options.options.build_profile == 'debug':
+        # env.append_value('DEFINES', 'NS3_ASSERT_ENABLE')
+        # env.append_value('DEFINES', 'NS3_LOG_ENABLE')
 
     env['PLATFORM'] = sys.platform
     env['BUILD_PROFILE'] = Options.options.build_profile

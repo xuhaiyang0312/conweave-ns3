@@ -61,6 +61,8 @@ def build(bld):
 		'utils/custom-header.cc',
 		'utils/int-header.cc',
 		'model/flow-id-num-tag.cc',
+        'utils/enqueue-ts-tag.cc',
+        'utils/is-tor-tag.cc',
         ]
 
     network_test = bld.create_ns3_module_test_library('network')
@@ -142,6 +144,8 @@ def build(bld):
 		'utils/custom-header.h',
 		'utils/int-header.h',
 		'model/flow-id-num-tag.h',
+        'utils/enqueue-ts-tag.h',
+        'utils/is-tor-tag.h',
         ]
 
     if (bld.env['ENABLE_EXAMPLES']):

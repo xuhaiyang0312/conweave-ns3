@@ -1,0 +1,54 @@
+20 2 19
+
+18 19
+
+0 18 40Gbps 5000ns 0
+
+1 18 40Gbps 5000ns 0
+
+18 19 40Gbps 5000ns 0
+
+19 17 40Gbps 5000ns 0
+
+19 16 40Gbps 5000ns 0
+
+2 19 40Gbps 5000ns 0
+
+3 19 40Gbps 5000ns 0
+
+4 19 40Gbps 5000ns 0
+
+5 19 40Gbps 5000ns 0
+
+6 19 40Gbps 5000ns 0
+
+7 19 40Gbps 5000ns 0
+
+8 19 40Gbps 5000ns 0
+
+9 19 40Gbps 5000ns 0
+
+10 19 40Gbps 5000ns 0
+
+11 19 40Gbps 5000ns 0
+
+12 19 40Gbps 5000ns 0
+
+13 19 40Gbps 5000ns 0
+
+14 19 40Gbps 5000ns 0
+
+15 19 40Gbps 5000ns 0
+
+First line: total node #, switch node #, link #
+Second line: switch node IDs...
+src0 dst0 rate delay error_rate
+src1 dst1 rate delay error_rate
+...
+
+
+4 1 3
+0
+0 1 40Gbps 0.001ms 0
+0 2 40Gbps 0.001ms 0
+0 3 40Gbps 0.001ms 0

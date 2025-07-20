@@ -15,6 +15,7 @@ from cycler import cycler
 # LB/CC mode matching
 cc_modes = {
     1: "dcqcn",
+    2: "pcn",
     3: "hp",
     7: "timely",
     8: "dctcp",
@@ -27,6 +28,7 @@ lb_modes = {
     9: "conweave",
 }
 topo2bdp = {
+    "topology_40G_OS2": 153000,
     "leaf_spine_128_100G_OS2": 104000,  # 2-tier
     "fat_k4_100G_OS2": 153000, # 3-tier -> core 400G
 }

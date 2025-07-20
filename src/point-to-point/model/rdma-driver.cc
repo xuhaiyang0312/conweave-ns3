@@ -11,6 +11,10 @@ TypeId RdmaDriver::GetTypeId (void)
 		.SetParent<Object> ()
 		.AddTraceSource ("QpComplete", "A qp completes.",
 				MakeTraceSourceAccessor (&RdmaDriver::m_traceQpComplete))
+		.AddTraceSource ("QpStartTransmit", "A qp start transmiting.",
+			MakeTraceSourceAccessor (&RdmaDriver::m_traceStartTransmit))
+		.AddTraceSource ("QpSemiComplete", "A qp semi-Complete.",
+			MakeTraceSourceAccessor (&RdmaDriver::m_traceSemiComplete))
 		;
 	return tid;
 }
@@ -49,7 +53,10 @@ void RdmaDriver::Init(void){
 	#endif
 	// RdmaHw do setup
 	m_rdma->SetNode(m_node);
-	m_rdma->Setup(MakeCallback(&RdmaDriver::QpComplete, this));
+	m_rdma->Setup(MakeCallback(&RdmaDriver::QpComplete, this), 
+	MakeCallback(&RdmaDriver::QpStartTransmit, this),
+	MakeCallback(&RdmaDriver::QpSemiComplete, this)
+);
 }
 
 void RdmaDriver::SetNode(Ptr<Node> node){
@@ -60,12 +67,20 @@ void RdmaDriver::SetRdmaHw(Ptr<RdmaHw> rdma){
 	m_rdma = rdma;
 }
 
-void RdmaDriver::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip, uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt, int32_t flow_id){
-	m_rdma->AddQueuePair(size, pg, sip, dip, sport, dport, win, baseRtt, flow_id);
+void RdmaDriver::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip, uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt, int32_t flow_id, uint32_t pathId){
+	m_rdma->AddQueuePair(size, pg, sip, dip, sport, dport, win, baseRtt, flow_id, pathId);
 }
 
 void RdmaDriver::QpComplete(Ptr<RdmaQueuePair> q){
 	m_traceQpComplete(q);
+}
+
+void RdmaDriver::QpStartTransmit(Ptr<RdmaQueuePair> q){
+	m_traceStartTransmit(q);
+}
+
+void RdmaDriver::QpSemiComplete(uint32_t flowId){
+	m_traceSemiComplete(flowId);
 }
 
 } // namespace ns3

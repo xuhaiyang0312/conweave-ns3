@@ -20,7 +20,7 @@
 #include "ns3/uinteger.h"
 #include "ppp-header.h"
 #include "qbb-header.h"
-
+#include "ns3/is-tor-tag.h"
 namespace ns3 {
 
 NS_LOG_COMPONENT_DEFINE("RdmaHw");
@@ -42,6 +42,15 @@ TypeId RdmaHw::GetTypeId(void) {
             .AddAttribute("NACKGenerationInterval", "The NACK/CNP Generation interval",
                           DoubleValue(4.0), MakeDoubleAccessor(&RdmaHw::m_nack_interval),
                           MakeDoubleChecker<double>())
+            .AddAttribute("CNPGenerationInterval", "The CNP Generation interval",
+                            UintegerValue(50), MakeUintegerAccessor(&RdmaHw::m_cnp_interval),
+                            MakeUintegerChecker<uint32_t>())
+            .AddAttribute("WMin", "minmal w of pcn",
+                            DoubleValue(0.0078125), MakeDoubleAccessor(&RdmaHw::m_wMin),
+                            MakeDoubleChecker<double>())
+            .AddAttribute("WMax", "maximal w of pcn",
+                            DoubleValue(0.5), MakeDoubleAccessor(&RdmaHw::m_wMax),
+                            MakeDoubleChecker<double>())
             .AddAttribute("L2ChunkSize", "Layer 2 chunk size. Disable chunk mode if equals to 0.",
                           UintegerValue(4000), MakeUintegerAccessor(&RdmaHw::m_chunk),
                           MakeUintegerChecker<uint32_t>())
@@ -138,7 +147,7 @@ RdmaHw::RdmaHw() {
 }
 
 void RdmaHw::SetNode(Ptr<Node> node) { m_node = node; }
-void RdmaHw::Setup(QpCompleteCallback cb) {
+void RdmaHw::Setup(QpCompleteCallback cb, QpStartTransmitCallback stcb, QpSemiCompleteCallback sccb) {
     for (uint32_t i = 0; i < m_nic.size(); i++) {
         Ptr<QbbNetDevice> dev = m_nic[i].dev;
         if (dev == NULL) continue;
@@ -148,12 +157,14 @@ void RdmaHw::Setup(QpCompleteCallback cb) {
         dev->m_rdmaReceiveCb = MakeCallback(&RdmaHw::Receive, this);
         dev->m_rdmaLinkDownCb = MakeCallback(&RdmaHw::SetLinkDown, this);
         dev->m_rdmaPktSent = MakeCallback(&RdmaHw::PktSent, this);
-        // config NIC
+        // config NIC0xFF
         dev->m_rdmaEQ->m_mtu = m_mtu;
         dev->m_rdmaEQ->m_rdmaGetNxtPkt = MakeCallback(&RdmaHw::GetNxtPacket, this);
     }
     // setup qp complete callback
     m_qpCompleteCallback = cb;
+    m_qpStartTransmitCallback = stcb;
+    m_qpSemiCompleteCallback = sccb;
 }
 
 uint32_t RdmaHw::GetNicIdxOfQp(Ptr<RdmaQueuePair> qp) {
@@ -171,8 +182,16 @@ uint64_t RdmaHw::GetQpKey(uint32_t dip, uint16_t sport, uint16_t dport,
     return ((uint64_t)dip << 32) | ((uint64_t)sport << 16) | (uint64_t)dport | (uint64_t)pg;
 }
 Ptr<RdmaQueuePair> RdmaHw::GetQp(uint64_t key) {
+    // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
+    // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
+    // for (const auto& pair : m_qpMap) {  // 遍历键值对
+    //     uint64_t key = pair.first;      // 提取键
+    //     // 使用 key 进行操作
+    //     // 示例：打印所有 key
+    //     std::cout << "Key: " << key << std::endl;
+    // }
     auto it = m_qpMap.find(key);
-
+    
     // lookup main memory
     if (it != m_qpMap.end()) {
         return it->second;
@@ -182,7 +201,7 @@ Ptr<RdmaQueuePair> RdmaHw::GetQp(uint64_t key) {
 }
 void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip,
                           uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt,
-                          int32_t flow_id) {
+                          int32_t flow_id, uint32_t pathId) {
     // create qp
     Ptr<RdmaQueuePair> qp = CreateObject<RdmaQueuePair>(pg, sip, dip, sport, dport);
     qp->SetSize(size);
@@ -191,7 +210,9 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
     qp->SetVarWin(m_var_win);
     qp->SetFlowId(flow_id);
     qp->SetTimeout(m_waitAckTimeout);
-
+    qp->pathId = pathId;
+    qp->nextQP = NULL;
+    qp->nextQPNum = 0;
     if (m_irn) {
         qp->irn.m_enabled = m_irn;
         qp->irn.m_bdp = m_irn_bdp;
@@ -199,34 +220,51 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
         qp->irn.m_rtoHigh = m_irn_rtoHigh;
     }
 
-    // add qp
-    uint32_t nic_idx = GetNicIdxOfQp(qp);
-    m_nic[nic_idx].qpGrp->AddQp(qp);
-    uint64_t key = GetQpKey(dip.Get(), sport, dport, pg);
-    m_qpMap[key] = qp;
-
-    // set init variables
-    DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
-    qp->m_rate = m_bps;
-    qp->m_max_rate = m_bps;
-    if (m_cc_mode == 1) {
-        qp->mlx.m_targetRate = m_bps;
-    } else if (m_cc_mode == 3) {
-        qp->hp.m_curRate = m_bps;
-        if (m_multipleRate) {
-            for (uint32_t i = 0; i < IntHeader::maxHop; i++) qp->hp.hopState[i].Rc = m_bps;
+    uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100 ,pg);
+    // uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100,pg ,pathId);
+    Ptr<RdmaQueuePair> existedQP = GetQp(key);
+    if(existedQP!=NULL){
+        Ptr<RdmaQueuePair> qpTemp = existedQP;
+        while(qpTemp->nextQP!=NULL){
+            qpTemp->nextQPNum ++;
+            qpTemp = qpTemp->nextQP;
         }
-    } else if (m_cc_mode == 7) {
-        qp->tmly.m_curRate = m_bps;
+        qpTemp->nextQPNum ++;
+        qpTemp->nextQP = qp;
+    }else{
+        // add qp
+        uint32_t nic_idx = GetNicIdxOfQp(qp);
+        m_nic[nic_idx].qpGrp->AddQp(qp);
+        // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
+        // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
+        m_qpMap[key] = qp;
+        // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
+        // set init variables
+        DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
+        qp->m_rate = m_bps;
+        qp->m_max_rate = m_bps;
+        if (m_cc_mode == 1) {
+            qp->mlx.m_targetRate = m_bps;
+        } else if (m_cc_mode == 3) {
+            qp->hp.m_curRate = m_bps;
+            if (m_multipleRate) {
+                for (uint32_t i = 0; i < IntHeader::maxHop; i++) qp->hp.hopState[i].Rc = m_bps;
+            }
+        } else if (m_cc_mode == 7) {
+            qp->tmly.m_curRate = m_bps;
+        }else if (m_cc_mode==2){
+            qp->pcn.m_w = m_wMax;
+        }
+        
+        // Notify Nic
+        m_nic[nic_idx].dev->NewQp(qp);
+        m_qpStartTransmitCallback(qp);
     }
-
-    // Notify Nic
-    m_nic[nic_idx].dev->NewQp(qp);
 }
 
 void RdmaHw::DeleteQueuePair(Ptr<RdmaQueuePair> qp) {
     // remove qp from the m_qpMap
-    uint64_t key = GetQpKey(qp->dip.Get(), qp->sport, qp->dport, qp->m_pg);
+    uint64_t key = GetQpKey(qp->dip.Get(), qp->sport/100 * 100, qp->dport/100 * 100, qp->m_pg);
 
     // record to Akashic record
     NS_ASSERT(akashic_Qp.find(key) == akashic_Qp.end());  // should not be already existing
@@ -289,6 +327,62 @@ void RdmaHw::DeleteRxQp(uint32_t dip, uint16_t dport, uint16_t sport, uint16_t p
     m_rxQpMap.erase(key);
 }
 
+void RdmaHw::CheckandSendQCN(Ptr<RdmaRxQueuePair> &rxQp) //port is udp port
+{
+    if(rxQp->m_ecn_source.total>0){
+        uint32_t recRate = 0;
+        // 转换为浮点数并保留三位小数
+        double ecnRate = static_cast<double>(rxQp->m_ecn_source.qfb) / static_cast<double>(rxQp->m_ecn_source.total);
+        std::cout<<"qfb = "<< rxQp->m_ecn_source.qfb << " total = " << rxQp->m_ecn_source.total <<"ecnRate = "<< ecnRate <<"\n";
+        if(ecnRate>0.95){
+            rxQp->m_ecn_source.ecnbits = 0x03;
+            if(rxQp->m_ecn_source.total>1){
+                recRate = static_cast<uint32_t>(std::round(static_cast<double>(rxQp->m_ecn_source.pTotalSize) / static_cast<double>(m_cnp_interval) *8)); //Mbps
+            }else{
+                auto intervalArriveTime = m_cnp_interval;
+                if(rxQp->m_lastRecTime>0){
+                    intervalArriveTime = (Simulator::Now() - rxQp->m_lastRecTime).GetMicroSeconds();
+                }
+                recRate = static_cast<uint32_t>(std::round( static_cast<double>(rxQp->m_ecn_source.pTotalSize) / static_cast<double>(intervalArriveTime) * 8));
+            }
+            if(recRate ==0 ){
+                std::cout<<"error! \n";
+            }
+            // NS_ASSERT(recRate>0);
+        }else{
+            rxQp->m_ecn_source.ecnbits = 0x00;
+        }
+        std::cout<<"recRate = "<< recRate<<"\n";
+        // if ( rxQp->m_ecn_source.ecnbits == 0x03)
+        // {
+            Ptr<Packet> p = Create<Packet>(0);
+            // CnHeader cn(port, qIndex, info.ecnbits, info.qfb, info.total);
+            CnHeader cn(rxQp->sport,rxQp->dport,rxQp->m_ecn_source.qIndex,rxQp->sport, rxQp->m_ecn_source.qIndex, rxQp->m_ecn_source.ecnbits, rxQp->m_ecn_source.qfb, rxQp->m_ecn_source.total,recRate);	// Prepare CN header
+            p->AddHeader(cn);
+            Ipv4Header head;	// Prepare IPv4 header
+            head.SetDestination(Ipv4Address(rxQp->dip));
+            head.SetSource(Ipv4Address(rxQp->sip));
+            head.SetProtocol(0xFF);
+            head.SetTtl(64);
+            head.SetPayloadSize(p->GetSize());
+            head.SetIdentification(rxQp->m_ipid+1);
+            p->AddHeader(head);
+            uint32_t protocolNumber = 2048;
+            AddHeader(p, protocolNumber);	// Attach PPP header
+            // send
+            uint32_t nic_idx = GetNicIdxOfRxQp(rxQp);
+            m_nic[nic_idx].dev->RdmaEnqueueHighPrioQ(p);
+            m_nic[nic_idx].dev->TriggerTransmit();
+        // }
+        rxQp->m_ecn_source.ecnbits = 0;
+        rxQp->m_ecn_source.qfb = 0;
+        rxQp->m_ecn_source.total = 0;
+        rxQp->m_ecn_source.pTotalSize = 0;
+    }
+    Simulator::Schedule(MicroSeconds(m_cnp_interval), &RdmaHw::CheckandSendQCN, this, rxQp);
+    return;
+}
+
 int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
     uint8_t ecnbits = ch.GetIpv4EcnBits();
 
@@ -328,6 +422,14 @@ int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
     int x = ReceiverCheckSeq(ch.udp.seq, rxQp, payload_size, cnp_check);
 
     if (x == 1 || x == 2 || x == 6) {  // generate ACK or NACK
+        //判断是不是WQE的最后一个数据包
+        FlowStatTag fst;
+        p->PeekPacketTag(fst);
+        if(fst.GetType() == FlowStatTag::FLOW_END || fst.GetType() == FlowStatTag::FLOW_START_AND_END){
+            //最后一个数据包，记录时间戳(接收端只能获取flowId)
+            m_qpSemiCompleteCallback(rxQp->m_flow_id);
+        }
+
         qbbHeader seqh;
         seqh.SetSeq(rxQp->ReceiverNextExpectedSeq);
         seqh.SetPG(ch.udp.pg);
@@ -380,12 +482,19 @@ int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
         m_nic[nic_idx].dev->RdmaEnqueueHighPrioQ(newp);
         m_nic[nic_idx].dev->TriggerTransmit();
     }
+    if(m_cc_mode==2){
+        rxQp->m_ecn_source.pTotalSize += p->GetSize();
+        if(rxQp->m_lastRecTime==0){
+            CheckandSendQCN(rxQp);//第一次调用，后续通过schedule周期调用
+        }
+        rxQp->m_lastRecTime = Simulator::Now();
+    }
     return 0;
 }
 
 int RdmaHw::ReceiveCnp(Ptr<Packet> p, CustomHeader &ch) {
-    std::cerr << "ReceiveCnp is called. Exit this program." << std::endl;
-    exit(1);
+    // std::cerr << "ReceiveCnp is called. Exit this program." << std::endl;
+    // exit(1);
     // QCN on NIC
     // This is a Congestion signal
     // Then, extract data from the congestion packet.
@@ -396,15 +505,18 @@ int RdmaHw::ReceiveCnp(Ptr<Packet> p, CustomHeader &ch) {
         return 0;
     }
     NS_ASSERT(ch.cnp.fid == ch.udp.dport);
-    uint16_t udpport = ch.cnp.fid;  // corresponds to the sport (CNP's dport)
-    uint16_t sport = ch.udp.sport;  // corresponds to the dport (CNP's sport)
+    uint16_t dport = ch.cnp.dport;  // corresponds to the sport (CNP's dport)
+    uint16_t sport = ch.cnp.sport;  // corresponds to the dport (CNP's sport)
     uint8_t ecnbits = ch.cnp.ecnBits;
     uint16_t qfb = ch.cnp.qfb;
     uint16_t total = ch.cnp.total;
-
+    uint32_t recRate = ch.cnp.recRate;
     uint32_t i;
+    
     // get qp
-    uint64_t key = GetQpKey(ch.sip, udpport, sport, qIndex);
+    uint64_t key = GetQpKey(ch.sip, dport/100 * 100 , sport/100 * 100 , qIndex);
+    // std::cout<< "get qp: "<< ch.dip<<" "<<dport<<" "<<sport <<" "<< qIndex <<" "<<key<<"\n";
+    // std::cout<< "get qp: "<< ch.sip<<" "<<dport<<" "<<sport <<" "<< qIndex <<" "<<key<<"\n";
     Ptr<RdmaQueuePair> qp = GetQp(key);
     if (qp == NULL) {
         // lookup akashic memory
@@ -420,7 +532,7 @@ int RdmaHw::ReceiveCnp(Ptr<Packet> p, CustomHeader &ch) {
     // get nic
     uint32_t nic_idx = GetNicIdxOfQp(qp);
     Ptr<QbbNetDevice> dev = m_nic[nic_idx].dev;
-
+    
     if (qp->m_rate == 0)  // lazy initialization
     {
         qp->m_rate = dev->GetDataRate();
@@ -435,6 +547,20 @@ int RdmaHw::ReceiveCnp(Ptr<Packet> p, CustomHeader &ch) {
         } else if (m_cc_mode == 7) {
             qp->tmly.m_curRate = dev->GetDataRate();
         }
+    }else{
+        if (m_cc_mode == 2) {
+            if(ecnbits == 0x03){
+                //ECN-marked
+                DataRate rate = DataRate(static_cast<uint64_t>(std::round(recRate*(1-m_wMin)*1000000)));
+                qp->m_rate = std::min(qp->m_rate, rate);
+                qp->pcn.m_w = m_wMin;
+            }else{
+                DataRate lineRate = DataRate(dev->GetDataRate());
+                qp->m_rate = qp->m_rate * (1-qp->pcn.m_w) + lineRate * qp->pcn.m_w;
+                qp->pcn.m_w = qp->pcn.m_w * (1-qp->pcn.m_w) + m_wMax * qp->pcn.m_w;
+            }   
+            std::cout<<nic_idx<<" rec_rate = "<<recRate<<" m_rate = "<<qp->m_rate.GetBitRate()/(8*1000000) << " m_w "<<qp->pcn.m_w<<"\n";
+        }
     }
     return 0;
 }
@@ -446,7 +572,7 @@ int RdmaHw::ReceiveAck(Ptr<Packet> p, CustomHeader &ch) {
     uint32_t seq = ch.ack.seq;
     uint8_t cnp = (ch.ack.flags >> qbbHeader::FLAG_CNP) & 1;
     int i;
-    uint64_t key = GetQpKey(ch.sip, port, sport, qIndex);
+    uint64_t key = GetQpKey(ch.sip, port/100 * 100, sport/100 * 100, qIndex);
     Ptr<RdmaQueuePair> qp = GetQp(key);
     if (qp == NULL) {
         // lookup akashic memory
@@ -722,8 +848,41 @@ void RdmaHw::QpComplete(Ptr<RdmaQueuePair> qp) {
     m_qpCompleteCallback(qp);
     // delete TxQueuePair
     DeleteQueuePair(qp);
-}
 
+    if(qp->nextQPNum>0){
+        Ptr<RdmaQueuePair> nextQP = qp->nextQP;
+
+        // add qp
+        int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport/100 * 100 , nextQP->dport/100 *100,nextQP->m_pg);
+        uint32_t nic_idx = GetNicIdxOfQp(nextQP);
+        m_nic[nic_idx].qpGrp->AddQp(nextQP);
+        // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
+        // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
+        m_qpMap[key] = nextQP;
+        // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
+        // set init variables
+        DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
+        nextQP->m_rate = m_bps;
+        nextQP->m_max_rate = m_bps;
+        if (m_cc_mode == 1) {
+            nextQP->mlx.m_targetRate = m_bps;
+        } else if (m_cc_mode == 3) {
+            nextQP->hp.m_curRate = m_bps;
+            if (m_multipleRate) {
+                for (uint32_t i = 0; i < IntHeader::maxHop; i++) nextQP->hp.hopState[i].Rc = m_bps;
+            }
+        } else if (m_cc_mode == 7) {
+            nextQP->tmly.m_curRate = m_bps;
+        }else if (m_cc_mode==2){
+            nextQP->pcn.m_w = m_wMax;
+        }
+
+        // Notify Nic
+        m_nic[nic_idx].dev->NewQp(nextQP);
+        m_qpStartTransmitCallback(nextQP);
+    }
+    // this->scheduleRDMA->C++;
+}
 void RdmaHw::SetLinkDown(Ptr<QbbNetDevice> dev) {
     printf("RdmaHw: node:%u a link down\n", m_node->GetId());
 }
@@ -764,7 +923,7 @@ Ptr<Packet> RdmaHw::GetNxtPacket(Ptr<RdmaQueuePair> qp) {
 
     Ptr<Packet> p = Create<Packet>(payload_size);
     // add SeqTsHeader
-    SeqTsHeader seqTs;
+    SeqTsHeader seqTs; //构造函数自动打上time_stamp
     seqTs.SetSeq(seq);
     seqTs.SetPG(qp->m_pg);
     p->AddHeader(seqTs);
@@ -813,6 +972,9 @@ Ptr<Packet> RdmaHw::GetNxtPacket(Ptr<RdmaQueuePair> qp) {
             fst.setInitiatedTime(Simulator::Now().GetSeconds());
             p->AddPacketTag(fst);
         }
+        IsTorTag isTorTag;
+        isTorTag.SetIsTorTag(m_node->GetId());
+        p->AddPacketTag(isTorTag);
     }
 
     if (qp->irn.m_enabled) {

@@ -111,11 +111,15 @@ public:
 	  } udp;
 	  // CnHeader
 	  struct {
+      uint16_t sport;        //!< Source port
+		  uint16_t dport;   //!< Destination port
+      uint16_t pg;
 		  uint16_t fid;
 		  uint8_t qIndex;
 		  uint16_t qfb;
 		  uint8_t ecnBits;
 		  uint16_t total;
+      uint32_t recRate;
 	  } cnp;
 	  // qbbHeader
 	  struct {

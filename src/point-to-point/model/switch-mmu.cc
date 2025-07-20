@@ -86,6 +86,8 @@ void SwitchMmu::InitSwitch(void) {
             m_usedIngressPGHeadroomBytes[i][j] = 0;
             m_usedEgressQMinBytes[i][j] = 0;
             m_usedEgressQSharedBytes[i][j] = 0;
+
+            m_PN[i][j] = 0;
         }
     }
     for (int i = 0; i < 4; i++) {
@@ -218,6 +220,7 @@ void SwitchMmu::UpdateIngressAdmission(uint32_t port, uint32_t qIndex, uint32_t 
 }
 
 void SwitchMmu::UpdateEgressAdmission(uint32_t port, uint32_t qIndex, uint32_t psize) {
+    m_curPktNum[port][qIndex] ++;
     if (m_usedEgressQMinBytes[port][qIndex] + psize < m_q_min_cell)  // guaranteed
     {
         m_usedEgressQMinBytes[port][qIndex] += psize;
@@ -279,6 +282,7 @@ void SwitchMmu::RemoveFromIngressAdmission(uint32_t port, uint32_t qIndex, uint3
         m_usedIngressPGHeadroomBytes[port][qIndex] = 0;
 }
 void SwitchMmu::RemoveFromEgressAdmission(uint32_t port, uint32_t qIndex, uint32_t psize) {
+    m_curPktNum[port][qIndex]--;
     if (m_usedEgressQMinBytes[port][qIndex] < m_q_min_cell)  // guaranteed
     {
         if (m_usedEgressQMinBytes[port][qIndex] < psize) {
@@ -398,15 +402,30 @@ uint32_t SwitchMmu::GetEgressSP(uint32_t port, uint32_t qIndex) {
 bool SwitchMmu::ShouldSendCN(uint32_t ifindex, uint32_t qIndex) {
     if (qIndex == 0)  // qidx=0 as highest priority
         return false;
-
-    if (m_usedEgressQSharedBytes[ifindex][qIndex] > kmax[ifindex]) {
-        return true;
-    } else if (m_usedEgressQSharedBytes[ifindex][qIndex] > kmin[ifindex] &&
-               kmin[ifindex] != kmax[ifindex]) {
-        double p = 1.0 * (m_usedEgressQSharedBytes[ifindex][qIndex] - kmin[ifindex]) /
-                   (kmax[ifindex] - kmin[ifindex]) * pmax[ifindex];
-        if (m_uniform_random_var.GetValue(0, 1) < p) return true;
+    if (Settings::cc_mode == 2){
+        //PCN
+        if (m_PN[ifindex][qIndex] > 0){
+            m_PN[ifindex][qIndex] --;
+            return false;
+        }else{
+            if(m_usedEgressQSharedBytes[ifindex][qIndex] > 0){
+                return true;
+            }else{
+                return false;
+            }
+        }
+    }else{
+        //DCQCN
+        if (m_usedEgressQSharedBytes[ifindex][qIndex] > kmax[ifindex]) {
+            return true;
+        } else if (m_usedEgressQSharedBytes[ifindex][qIndex] > kmin[ifindex] &&
+                   kmin[ifindex] != kmax[ifindex]) {
+            double p = 1.0 * (m_usedEgressQSharedBytes[ifindex][qIndex] - kmin[ifindex]) /
+                       (kmax[ifindex] - kmin[ifindex]) * pmax[ifindex];
+            if (m_uniform_random_var.GetValue(0, 1) < p) return true;
+        }
     }
+
     return false;
 }
 
@@ -478,6 +497,10 @@ void SwitchMmu::ConfigBufferSize(uint32_t size) {
     // if size == 0, buffer size will be automatically decided
     m_staticMaxBufferBytes = size;
     InitSwitch();
+}
+
+void SwitchMmu::SetPN(uint32_t port, uint32_t qIndex) {
+    m_PN[port][qIndex] = m_curPktNum[port][qIndex];
 }
 
 }  // namespace ns3

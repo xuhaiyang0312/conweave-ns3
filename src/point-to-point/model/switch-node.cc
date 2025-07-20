@@ -50,6 +50,11 @@ SwitchNode::SwitchNode() {
     m_mmu->m_conweaveRouting.SetSwitchSendToDevCallback(
         MakeCallback(&SwitchNode::SendToDevContinue, this));
 
+    // ECMP's Callback for switch functions
+    m_mmu->m_ecmpRouting.SetSwitchSendCallback(MakeCallback(&SwitchNode::DoSwitchSend, this));
+    m_mmu->m_ecmpRouting.SetSwitchSendToDevCallback(
+        MakeCallback(&SwitchNode::SendToDevContinue, this));
+
     for (uint32_t i = 0; i < pCnt; i++) {
         m_txBytes[i] = 0;
     }
@@ -73,6 +78,8 @@ uint32_t SwitchNode::DoLbFlowECMP(Ptr<const Packet> p, const CustomHeader &ch,
         buf.u32[2] = ch.udp.sport | ((uint32_t)ch.udp.dport << 16);
     else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD)  // ACK or NACK
         buf.u32[2] = ch.ack.sport | ((uint32_t)ch.ack.dport << 16);
+    else if (ch.l3Prot == 0xFF)  // CNP
+        buf.u32[2] = ch.cnp.sport | ((uint32_t)ch.cnp.dport << 16);
     else {
         std::cout << "[ERROR] Sw(" << m_id << ")," << PARSE_FIVE_TUPLE(ch)
                   << "Cannot support other protoocls than TCP/UDP (l3Prot:" << ch.l3Prot << ")"
@@ -184,6 +191,229 @@ void SwitchNode::CheckAndSendResume(uint32_t inDev, uint32_t qIndex) {
     }
 }
 
+void SwitchNode::UpdateTorTable(uint32_t hostNodeId, std::string flowKey, uint32_t ts, uint32_t pktSize) {
+    FlowPacketStampTime flowPacketStampTime;
+    flowPacketStampTime.flowKey = flowKey;
+    flowPacketStampTime.totalPktSize = pktSize;
+    flowPacketStampTime.updateTime = Simulator::Now().GetNanoSeconds();
+    auto it = m_torTable.find(hostNodeId);
+    if( it == m_torTable.end()){
+        TorTable TorTable;
+        flowPacketStampTime.beginTimeStamp =  ts;
+        flowPacketStampTime.endTimeStamp = ts;
+        flowPacketStampTime.realBW = UINT32_MAX;
+        TorTable.insertOrUpdate(flowPacketStampTime);
+        m_torTable.insert(std::make_pair(hostNodeId, TorTable));
+    }else{
+        // 外层存在 hostNodeId：直接操作内层 map 的引用
+        auto torTable = it->second; // 使用引用避免拷贝
+        flowPacketStampTime.beginTimeStamp = ts;
+        flowPacketStampTime.endTimeStamp = ts;
+        flowPacketStampTime.realBW = UINT32_MAX;
+        torTable.insertOrUpdate(flowPacketStampTime);
+    }
+
+    // FlowPacketStampTime flowPacketStampTime;
+    // flowPacketStampTime.flowKey = flowKey;
+    // flowPacketStampTime.totalPktSize = pktSize;
+    // flowPacketStampTime.updateTime = Simulator::Now().GetNanoSeconds();
+    // auto it = m_torTable.find(hostNodeId);
+    // if( it == m_torTable.end()){
+    //     std::map<std::string,FlowPacketStampTime> map;
+    //     flowPacketStampTime.beginTimeStamp =  ts;
+    //     flowPacketStampTime.endTimeStamp = ts;
+    //     flowPacketStampTime.realBW = UINT32_MAX;
+    //     // map.insert(std::make_pair(flowKey, flowPacketStampTime));
+    //     map[flowKey] = flowPacketStampTime;
+    //     m_torTable.insert(std::make_pair(hostNodeId, map));
+    // }else{
+    //     // 外层存在 hostNodeId：直接操作内层 map 的引用
+    //     auto& innerMap = it->second; // 使用引用避免拷贝
+    //     auto itt = innerMap.find(flowKey);
+    //     if (itt == innerMap.end()) {
+    //         // 内层不存在 flowKey：插入新值
+    //         flowPacketStampTime.beginTimeStamp = ts;
+    //         flowPacketStampTime.endTimeStamp = ts;
+    //         flowPacketStampTime.realBW = UINT32_MAX;
+    //         innerMap.insert({flowKey, flowPacketStampTime}); // 使用 insert
+    //     } else {
+    //         // 内层存在 flowKey：直接修改原对象
+    //         FlowPacketStampTime& existing = itt->second;
+    //         existing.endTimeStamp = ts;
+    //         existing.totalPktSize += pktSize;
+    //         uint32_t time_interval = ts - existing.beginTimeStamp;
+    //         if (time_interval > 0) {
+    //             existing.realBW = static_cast<double>(existing.totalPktSize)*8  /time_interval; //bit/ns
+    //         }            
+    //         existing.updateTime = Simulator::Now().GetNanoSeconds();
+    //     }
+    // }
+}
+
+void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize) {
+    FlowPacketStampTime flowPacketStampTime;
+    flowPacketStampTime.flowKey = pktType;
+    flowPacketStampTime.totalPktSize = pktSize;
+    flowPacketStampTime.beginTimeStamp = enqueueTime;
+    flowPacketStampTime.endTimeStamp = dequeueTime;
+    if(dequeueTime == enqueueTime){
+        //没有延迟，认为这段速率无限大
+        flowPacketStampTime.realBW = UINT32_MAX;
+    }else{
+        //bit / ns
+        flowPacketStampTime.realBW = double(flowPacketStampTime.totalPktSize) * 8/double(dequeueTime - enqueueTime);
+    }
+    flowPacketStampTime.updateTime = Simulator::Now().GetNanoSeconds();
+    auto it = m_pktTable.find(pktType);
+    if( it == m_pktTable.end()){
+        // std::vector<FlowPacketStampTime> vec ;
+        // vec.push_back(flowPacketStampTime);
+        // m_pktTable.insert(std::make_pair(pktType, vec));
+        PktTable pktTable ;
+        pktTable.insert(flowPacketStampTime);
+        m_pktTable.insert(std::make_pair(pktType, pktTable));
+    }else{
+        // 外层存在 pktType：直接操作内层 map 的引用
+        // auto& vec = it->second; // 使用引用避免拷贝-
+        // vec.push_back(flowPacketStampTime);
+        auto& pktTable = it->second; // 使用引用避免拷贝-
+        pktTable.insert(flowPacketStampTime);
+    }
+}
+
+// 打印 m_torTable 的内容
+// void SwitchNode::PrintTorTable() const {
+//     std::cerr<<"===== ToR Table Content =====\n";
+//     for (const auto& torEntry : m_torTable) {
+//         uint32_t hostNodeId = torEntry.first;
+//         std::cerr<<"Host Node ID: " << hostNodeId<<"\n";
+        
+//         for (const auto& flowEntry : torEntry.second) {
+//             const std::string& flowKey = flowEntry.first;
+//             const FlowPacketStampTime& stamp = flowEntry.second;
+            
+//             std::cerr<<"  ├─ Flow Key: " << flowKey<<"\n";
+//             std::cerr<<"  │  ├─ Begin Time: " << stamp.beginTimeStamp << " ns\n";
+//             std::cerr<<"  │  ├─ End Time: " << stamp.endTimeStamp << " ns\n";
+//             std::cerr<<"  │  ├─ Time Gap: " << stamp.endTimeStamp - stamp.beginTimeStamp<< " ns\n";
+//             std::cerr<<"  │  ├─ Total Size: " << stamp.totalPktSize << " bytes\n";
+//             std::cerr<<"  │  ├─ Real BW: " << stamp.realBW << " bit / ns\n";
+//             std::cerr<<"  │  └─ Update Time: " << stamp.updateTime << " ns\n";
+//         }
+//     }
+// }
+
+// 打印 m_pktTable 的内容
+// void SwitchNode::PrintPktTable() const {
+//     std::cerr<<"===== Packet Table Content =====\n";
+//     for (const auto& pktEntry : m_pktTable) {
+//         uint32_t pktTypeId = pktEntry.first;
+//         std::cerr<<"Packet Type ID: " << pktTypeId<<"\n";
+        
+//         for (const auto& stamp : pktEntry.second) {
+//             std::cerr<<"  ├─ pktType: " << stamp.flowKey<<"\n";
+//             std::cerr<<"  │  ├─ Begin Time: " << stamp.beginTimeStamp << " ns\n";
+//             std::cerr<<"  │  ├─ End Time: " << stamp.endTimeStamp << " ns\n";
+//             std::cerr<<"  │  ├─ Total Size: " << stamp.totalPktSize << " bytes\n";
+//             std::cerr<<"  │  ├─ Real BW: " << stamp.realBW << " bit / ns\n";
+//             std::cerr<<"  │  └─ Update Time: " << stamp.updateTime << " ns\n";
+//         }
+//     }
+// }
+
+double SwitchNode::GetTorRate(uint32_t hostId, uint32_t pktSize)
+{
+    auto it = m_torTable.find(hostId);
+    if( it != m_torTable.end()){
+        // 外层存在 hostNodeId：直接操作内层 map 的引用
+        auto& torTable = it->second; // 使用引用避免拷贝
+        // auto itt = innerMap.end();
+        // itt--; 
+        //过去16320ns(2 * RTT)的平均带宽
+        double totalSize = 0.0;
+        uint32_t totalInterval = 0;
+        uint32_t time = Simulator::Now().GetTimeStep()-uint32_t(16320);
+        double realBW = torTable.getRealBW(time,pktSize);//bit/ns
+        // assert(realBW>=100);
+        // 内层存在 flowKey：直接修改原对象
+        // FlowPacketStampTime& existing = itt->second;
+        // return existing.realBW;
+        return realBW;
+    }else{
+        return UINT32_MAX;
+    }
+    // auto it = m_torTable.find(hostId);
+    // if( it != m_torTable.end()){
+    //     // 外层存在 hostNodeId：直接操作内层 map 的引用
+    //     auto& innerMap = it->second; // 使用引用避免拷贝
+    //     // auto itt = innerMap.end();
+    //     // itt--; 
+    //     //过去16320ns(2 * RTT)的平均带宽
+    //     double totalSize = 0.0;
+    //     uint32_t totalInterval = 0;
+    //     auto itt = innerMap.end();
+    //     while(itt!=innerMap.begin()){
+    //         itt--;
+    //         FlowPacketStampTime& existing = itt->second;
+    //         if(NanoSeconds(existing.updateTime +16320)< Simulator::Now()){
+    //             continue;
+    //         }
+    //         totalSize+=existing.totalPktSize;
+    //         totalInterval += (existing.endTimeStamp - existing.beginTimeStamp);
+    //         // totalInterval += ((totalInterval==0?totalSize:1000) * 8 / 100 + 1000); //第一个数据包的传输时间
+    //     }
+    //     double realBW = totalInterval==0?UINT32_MAX:totalSize *8/totalInterval;//bit/ns
+    //     // assert(realBW>=100);
+    //     // 内层存在 flowKey：直接修改原对象
+    //     // FlowPacketStampTime& existing = itt->second;
+    //     // return existing.realBW;
+    //     return realBW;
+    // }else{
+    //     return UINT32_MAX;
+    // }
+}
+
+double SwitchNode::GetPktRate(uint32_t pktTypeId, uint32_t pktSize)
+{
+    auto it = m_pktTable.find(pktTypeId);
+    if(it == m_pktTable.end()){
+        return UINT32_MAX;
+    }else{
+        // // 外层存在 pktType：直接操作内层 map 的引用
+        // auto& vec = it->second; // 使用引用避免拷贝-
+        // //过去16320ns(2 * RTT)的平均带宽
+        // double totalSize = 0.0;
+        // uint32_t totalInterval = 0;
+        // for(int i = vec.size()-1;i>=0;i--){
+        //     FlowPacketStampTime fpst = vec[i];
+        //     if(NanoSeconds(fpst.updateTime +16320)< Simulator::Now()){
+        //         continue;
+        //     }
+        //     if(fpst.endTimeStamp > fpst.beginTimeStamp){
+        //         totalSize+=fpst.totalPktSize;
+        //         totalInterval += (fpst.endTimeStamp - fpst.beginTimeStamp);
+        //     }
+        // }
+
+        // 外层存在 pktType：直接操作内层 map 的引用
+        auto& pktTable = it->second; // 使用引用避免拷贝-
+        // pktTable.removeOlderThan((Simulator::Now()-NanoSeconds(16320)).GetTimeStep());
+        double realBW = pktTable.getRealBW((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktSize);
+        return realBW;
+    }
+}
+
+uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktSize)
+{
+    auto it = m_pktTable.find(pktTypeId);
+    if(it == m_pktTable.end()){
+        return UINT32_MAX;
+    }else{
+        auto& pktTable = it->second; // 使用引用避免拷贝-
+        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktSize);
+        return latency;
+    }
+}
 /********************************************
  *              MAIN LOGICS                 *
  *******************************************/
@@ -213,6 +443,16 @@ void SwitchNode::SendToDev(Ptr<Packet> p, CustomHeader &ch) {
         return;
     }
 
+
+    // ECMP
+    if (Settings::lb_mode == 0) {
+        EcmpDataTag ecmpDataTag;
+        bool foundEcmpDataTag = p->PeekPacketTag(ecmpDataTag);
+        if (foundEcmpDataTag){//有指定pathId就按pathId路由
+            m_mmu->m_ecmpRouting.RouteInput(p, ch);
+            return;
+        }
+    }
     // Others
     SendToDevContinue(p, ch);
 }

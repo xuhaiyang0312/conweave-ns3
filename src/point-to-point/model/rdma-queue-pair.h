@@ -9,6 +9,7 @@
 #include <ns3/object.h>
 #include <ns3/packet.h>
 #include <ns3/selective-packet-queue.h>
+#include <ns3/work-queue-element.h>
 
 #include <climits> /* for CHAR_BIT */
 #include <vector>
@@ -30,6 +31,7 @@ enum CcMode {
     CC_MODE_TIMELY = 7,
     CC_MODE_DCTCP = 8,
     CC_MODE_UNDEFINED = 0,
+    CC_MODE_PCN = 2,
 };
 
 class IrnSackManager {
@@ -69,7 +71,10 @@ class RdmaQueuePair : public Object {
     uint32_t lastPktSize;
     int32_t m_flow_id;
     Time m_timeout;
-
+    Ptr<RdmaQueuePair> nextQP = NULL; //排在后面的WQE
+    uint32_t nextQPNum = 0; //排在后面的WQE的数量
+    uint32_t pathId = 0; //路由路径ID
+    Ptr<WQE> wqe; //当前QP对应的WQE
     /******************************
      * runtime states
      *****************************/
@@ -114,7 +119,11 @@ class RdmaQueuePair : public Object {
         uint32_t m_ecnCnt;
         uint32_t m_batchSizeOfAlpha;
     } dctcp;
-
+    struct {
+        DataRate m_targetRate;  //< Target rate
+        double m_w;
+        uint32_t m_ecnCnt;
+    }  pcn;
     struct {
         bool m_enabled;
         uint32_t m_bdp;          // m_irn_maxAck_
@@ -193,7 +202,7 @@ class RdmaRxQueuePair : public Object {  // Rx side queue pair
         uint8_t ecnbits;
         uint16_t qfb;
         uint16_t total;
-
+        uint64_t pTotalSize;
         ECNAccount() { memset(this, 0, sizeof(ECNAccount)); }
     };
     ECNAccount m_ecn_source;
@@ -202,6 +211,7 @@ class RdmaRxQueuePair : public Object {  // Rx side queue pair
     uint16_t m_ipid;
     uint32_t ReceiverNextExpectedSeq;
     Time m_nackTimer;
+    Time m_lastRecTime;     //record the time of receiving the last packet, in order to calculate the itervalArrivalTime for recRate.
     int32_t m_milestone_rx;
     uint32_t m_lastNACK;
     EventId QcnTimerEvent;  // if destroy this rxQp, remember to cancel this timer

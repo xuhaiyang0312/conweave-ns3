@@ -54,7 +54,9 @@
 #include "ns3/simulator.h"
 #include "ns3/udp-header.h"
 #include "ns3/uinteger.h"
-
+#include <ns3/switch-node.h>
+#include <ns3/enqueue-ts-tag.h>
+#include "ns3/is-tor-tag.h"
 #define MAP_KEY_EXISTS(map, key) (((map).find(key) != (map).end()))
 
 NS_LOG_COMPONENT_DEFINE("QbbNetDevice");
@@ -94,7 +96,12 @@ Ptr<Packet> RdmaEgressQueue::DequeueQindex(int qIndex) {
         return p;
     }
     if (qIndex >= 0) {  // qp
-        Ptr<Packet> p = m_rdmaGetNxtPkt(m_qpGrp->Get(qIndex));
+        Ptr<RdmaQueuePair> qp = m_qpGrp->Get(qIndex);
+        Ptr<Packet> p = m_rdmaGetNxtPkt(qp);
+        EcmpDataTag ecmpDataTag;
+        ecmpDataTag.SetHopCount(0);
+        ecmpDataTag.SetPathId(qp->pathId);//设置pathId 
+        p->AddPacketTag(ecmpDataTag);
         m_rrlast = qIndex;
         m_qlast = qIndex;
         m_traceRdmaDequeue(p, m_qpGrp->Get(qIndex)->m_pg);
@@ -255,7 +262,7 @@ void QbbNetDevice::TransmitComplete(void) {
 void QbbNetDevice::DequeueAndTransmit(void) {
     NS_LOG_FUNCTION(this);
     if (!m_linkUp) return;                 // if link is down, return
-    if (m_txMachineState == BUSY) return;  // Quit if channel busy
+    if (m_txMachineState == BUSY) return;  // Quit if channel busy,导致队列积压
     Ptr<Packet> p;
     if (m_node->GetNodeType() == 0) {  // server
         int qIndex = m_rdmaEQ->GetNextQindex(m_paused);
@@ -306,13 +313,21 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             FlowIdTag t;
             uint32_t qIndex = m_queue->GetLastQueue();
             if (qIndex == 0) {  // this is a pause or cnp, send it immediately!
-                m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+                m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);//m_bytesInQueueTotal先扣除再统计
                 p->RemovePacketTag(t);
             } else {
                 m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
                 p->RemovePacketTag(t);
             }
             m_traceDequeue(p, qIndex);
+            //记录出队列的时间
+            EnqueueTSTag enqueueTSTag;
+            packet->RemovePacketTag(enqueueTSTag);
+            uint32_t enqueueTime = enqueueTSTag.GetEnqueueTSTag();
+            uint32_t dequeueTime = Simulator::Now().GetTimeStep();
+            uint32_t pkt_type = qIndex>0?1:0;
+            Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
+            sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize());
             TransmitStart(p);
             return;
         } else {  // No queue can deliver any packet
@@ -380,10 +395,16 @@ void QbbNetDevice::Receive(Ptr<Packet> packet) {
             m_tracePfc(0);
             Simulator::Cancel(m_resumeEvt[qIndex]);
             Resume(qIndex);
+            if (m_node->GetNodeType() > 0) {  // switch
+                Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
+                uint32_t pIndex = m_ifIndex;//m_ifIndex is the index of device or link, here is directly used as the port index
+                sw->m_mmu->SetPN(pIndex,qIndex);
+            }
         }
     } else {                              // non-PFC packets (data, ACK, NACK, CNP...)
         if (m_node->GetNodeType() > 0) {  // switch
-            packet->AddPacketTag(FlowIdTag(m_ifIndex));
+            packet->AddPacketTag(FlowIdTag(m_ifIndex));//m_ifIndex: inDev 
+            // std::cerr << "m_ifIndex = "<< m_ifIndex << "nodeId = "<< this->m_node->GetId()<< std::endl;
             m_node->SwitchReceiveFromDevice(this, packet, ch);
         } else {  // NIC
             // send to RdmaHw
@@ -403,7 +424,43 @@ bool QbbNetDevice::Send(Ptr<Packet> packet, const Address &dest, uint16_t protoc
 bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader &ch) {
     m_macTxTrace(packet);
     m_traceEnqueue(packet, qIndex);
-    m_queue->Enqueue(packet, qIndex);
+    bool res = m_queue->Enqueue(packet, qIndex);
+    if(res && ch.l3Prot != 0xFE){ //不统计PFC报文
+        //TOR记录packet入队时刻
+        std::string flowKey = std::to_string(ch.sip )+","+ std::to_string(ch.dip) + ","; //srcIp,dstIp,srcPort,dstPort,protocol
+        // EnqueueTSTag enqueueTSTag;
+        if (ch.l3Prot == 0x6)
+            flowKey = flowKey +std::to_string(ch.tcp.sport) + ","+ std::to_string(ch.tcp.dport) + "," +std::to_string(ch.l3Prot);
+        else if (ch.l3Prot == 0x11)  // XXX RDMA traffic on UDP
+            flowKey = flowKey +std::to_string(ch.udp.sport) + ","+ std::to_string(ch.udp.dport) + "," +std::to_string(ch.l3Prot);
+        else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD)  // ACK or NACK
+            flowKey = flowKey +std::to_string(ch.ack.sport) + ","+ std::to_string(ch.ack.dport) + "," +std::to_string(ch.l3Prot);
+        else  if (ch.l3Prot == 0xFF)  // CNP
+            flowKey = flowKey +std::to_string(ch.cnp.sport) + ","+ std::to_string(ch.cnp.dport) + "," +std::to_string(ch.l3Prot);
+        else{
+            std::cout << "[ERROR] Sw("
+            << "Cannot support other protoocls than TCP/UDP (l3Prot:" << ch.l3Prot << ")"
+            << std::endl;
+        }
+        IsTorTag isTorTag;
+        bool res = packet->RemovePacketTag(isTorTag);
+        // FlowIdTag t;
+        // packet->PeekPacketTag(t);
+        // uint32_t inDev = t.GetFlowId();
+        // Ptr<Node> hostNode = m_node->GetDevice(1)->GetNode();
+        if(res) //上一个节点是host
+        {
+            uint32_t hostId = isTorTag.GetIsTorTag();
+            //记录数据包的到达时间
+            uint32_t ts = Simulator::Now().GetNanoSeconds();
+            Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
+            sw->UpdateTorTable(hostId,flowKey,ts,packet->GetSize());
+        }
+        
+        EnqueueTSTag enqueueTSTag;
+        packet->RemovePacketTag(enqueueTSTag);
+        packet->AddPacketTag(EnqueueTSTag(Simulator::Now().GetTimeStep()));
+    }
     DequeueAndTransmit();
     return true;
 }
@@ -448,7 +505,7 @@ bool QbbNetDevice::TransmitStart(Ptr<Packet> p) {
     m_txMachineState = BUSY;
     m_currentPkt = p;
     m_phyTxBeginTrace(m_currentPkt);
-    Time txTime = Seconds(m_bps.CalculateTxTime(p->GetSize()));
+    Time txTime = Seconds(m_bps.CalculateTxTime(p->GetSize()));//RNIC全速率传输这个packet，这个时间与qp本身的间隔时间不同
     Time txCompleteTime = txTime + m_tInterframeGap;
     NS_LOG_LOGIC("Schedule TransmitCompleteEvent in " << txCompleteTime.GetSeconds() << "sec");
     Simulator::Schedule(txCompleteTime, &QbbNetDevice::TransmitComplete, this);

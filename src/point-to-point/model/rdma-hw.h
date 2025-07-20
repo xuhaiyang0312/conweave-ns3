@@ -11,6 +11,11 @@
 
 #include "qbb-net-device.h"
 #include "rdma-queue-pair.h"
+#include "ns3/network-monitor.h"
+#include "ns3/network-path.h"
+#include "ns3/work-queue-element.h"
+#include "ns3/utility-function.h"
+#include "ns3/schedule-rdma.h"
 
 namespace ns3 {
 
@@ -31,9 +36,12 @@ class RdmaHw : public Object {
     DataRate m_minRate;  //< Min sending rate
     uint32_t m_mtu;
     uint32_t m_cc_mode;
+    double m_wMin;    //pcn
+    double m_wMax;    //pcn
     double m_nack_interval;
     uint32_t m_chunk;
     uint32_t m_ack_interval;
+    uint32_t m_cnp_interval;
     bool m_backto0;
     bool m_var_win, m_fast_react;
     bool m_rateBound;
@@ -43,12 +51,20 @@ class RdmaHw : public Object {
     std::unordered_map<uint32_t, std::vector<int>>
         m_rtTable;  // map from ip address (u32) to possible ECMP port (index of dev)
 
+    // qp start transmit callback
+    typedef Callback<void, Ptr<RdmaQueuePair>> QpStartTransmitCallback;
+    QpStartTransmitCallback m_qpStartTransmitCallback;
+
+    // qp semi-complete callback
+    typedef Callback<void, uint32_t> QpSemiCompleteCallback;
+    QpSemiCompleteCallback m_qpSemiCompleteCallback;
+
     // qp complete callback
     typedef Callback<void, Ptr<RdmaQueuePair>> QpCompleteCallback;
     QpCompleteCallback m_qpCompleteCallback;
 
     void SetNode(Ptr<Node> node);
-    void Setup(QpCompleteCallback cb);  // setup shared data and callbacks with the QbbNetDevice
+    void Setup(QpCompleteCallback cb, QpStartTransmitCallback stcb, QpSemiCompleteCallback sccb);  // setup shared data and callbacks with the QbbNetDevice
 
     /* Akashic Record of finished QP */
     std::unordered_set<uint64_t> akashic_Qp;    // instance for each src
@@ -63,8 +79,13 @@ class RdmaHw : public Object {
     void DeleteQueuePair(Ptr<RdmaQueuePair> qp);    // delete TxQP
 
     void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip,
+        uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt,
+        int32_t flow_id){
+            this->AddQueuePair(size, pg, _sip, _dip, _sport, _dport, win, baseRtt, flow_id, 0);
+        }
+    void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip,
                       uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt,
-                      int32_t flow_id);  // add a nw qp (new send)
+                      int32_t flow_id, uint32_t pathId);  // add a nw qp (new send)
     void AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip,
                       uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt) {
         this->AddQueuePair(size, pg, _sip, _dip, _sport, _dport, win, baseRtt, -1);
@@ -85,7 +106,7 @@ class RdmaHw : public Object {
                     ch);  // callback function that the QbbNetDevice should use when receive
                           // packets. Only NIC can call this function. And do not call this upon PFC
 
-    void CheckandSendQCN(Ptr<RdmaRxQueuePair> q);
+    void CheckandSendQCN(Ptr<RdmaRxQueuePair> &q);
     int ReceiverCheckSeq(uint32_t seq, Ptr<RdmaRxQueuePair> q, uint32_t size, bool &cnp);
     void AddHeader(Ptr<Packet> p, uint16_t protocolNumber);
     static uint16_t EtherToPpp(uint16_t protocol);

@@ -31,8 +31,8 @@ namespace ns3 {
 
 NS_OBJECT_ENSURE_REGISTERED (CnHeader);
 
-CnHeader::CnHeader (const uint16_t fid, uint8_t qIndex, uint8_t ecnbits, uint16_t qfb, uint16_t total)
-  : m_fid(fid), m_qIndex(qIndex), m_qfb(qfb), m_ecnBits(ecnbits), m_total(total)
+CnHeader::CnHeader (uint16_t sport,uint16_t dport,uint16_t pg,const uint16_t fid, uint8_t qIndex, uint8_t ecnbits, uint16_t qfb, uint16_t total, uint32_t recRate)
+  : sport(sport),dport(dport),pg(pg),m_fid(fid), m_qIndex(qIndex), m_qfb(qfb), m_ecnBits(ecnbits), m_total(total), m_recRate(recRate)
 {
   //NS_LOG_LOGIC("CN got the flow id " << std::hex << m_fid.hi << "+" << m_fid.lo << std::dec);
 }
@@ -131,7 +131,7 @@ void CnHeader::Print (std::ostream &os) const
 }
 uint32_t CnHeader::GetSerializedSize (void)  const
 {
-  return 8;
+  return 18;
 }
 void CnHeader::Serialize (Buffer::Iterator start)  const
 {
@@ -141,11 +141,15 @@ void CnHeader::Serialize (Buffer::Iterator start)  const
   //uint32_t lobyte = (m_qIndex &  0x00FFFFFFLLU) | (static_cast<uint32_t>(m_qfb)<<24);
   //start.WriteU64 (hibyte);
   //start.WriteU64 (lobyte);
+  start.WriteU16(sport);
+  start.WriteU16(dport);
+  start.WriteU16(pg);
   start.WriteU8(m_qIndex);
   start.WriteU16(m_fid);
   start.WriteU8(m_ecnBits);
   start.WriteU16(m_qfb);
   start.WriteU16(m_total);
+  start.WriteU32(m_recRate);
   //NS_LOG_LOGIC("CN Seriealized as " << std::hex << hibyte << "+" << lobyte << std::dec);
 }
 
@@ -160,13 +164,15 @@ uint32_t CnHeader::Deserialize (Buffer::Iterator start)
   
   //uint32_t lobyte = start.ReadU32();
   
-
+  sport = start.ReadU16();
+  dport = start.ReadU16();
+  pg = start.ReadU16();
   m_qIndex = start.ReadU8();
   m_fid = start.ReadU16();
   m_ecnBits = start.ReadU8();
   m_qfb = start.ReadU16();
   m_total = start.ReadU16();
-
+  m_recRate = start.ReadU32();
   //m_qfb = static_cast<uint8_t>(lobyte>>24);
   //m_qIndex = lobyte & 0x00FFFFFFLLU;
 

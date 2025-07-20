@@ -1,0 +1,4 @@
+Waf: Entering directory `/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/build'
+Waf: Leaving directory `/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/build'
+'build' finished successfully (0.160s)
+Command ['/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/build/scratch/network-load-balance', '{config_name}'] terminated with signal SIGTERM. Run it under a debugger to get more information (./waf --run <program> --command-template="gdb --args %s <args>").
