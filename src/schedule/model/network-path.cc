@@ -37,7 +37,7 @@ NS_LOG_COMPONENT_DEFINE ("Network-Path");
 using namespace ns3;
 using namespace std;
 namespace ns3 {
-    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0) {}
+    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0),load(0) {}
   
         // 打印函数
         void NetworkPath::print() const {
@@ -52,9 +52,24 @@ namespace ns3 {
           std::cout << "]\n";
       }
 
-      std::string NetworkPath::getIdleKey(uint32_t src, uint32_t dst, uint32_t pathId){
+    std::string NetworkPath::getIdleKey(uint32_t src, uint32_t dst, uint32_t pathId){
         std::string idleKey = std::to_string(src) + "," + std::to_string(dst)
     + "," + std::to_string(pathId);
         return idleKey;
+    }
+
+    bool NetworkPath::isValiable(){
+        if(load < 3){
+            return true;
+        }
+        return false;
+    }
+
+    void NetworkPath::increaseLoad(){
+        load++;
+    }
+
+    void NetworkPath::decreaseLoad(){
+        load--;
     }
   }

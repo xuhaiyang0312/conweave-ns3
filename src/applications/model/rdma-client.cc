@@ -92,7 +92,7 @@ RdmaClient::GetTypeId (void)
                    "Flow ID",
                    IntegerValue (-1),
                    MakeIntegerAccessor (&RdmaClient::m_flow_id),
-                   MakeIntegerChecker<int32_t> ())
+                   MakeIntegerChecker<uint32_t> ())
     .AddAttribute ("PathID",
                     "Path ID",
                     UintegerValue (0),

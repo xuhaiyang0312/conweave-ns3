@@ -20,15 +20,15 @@ namespace ns3 {
 		virtual uint32_t GetSerializedSize(void) const;
 		virtual void Serialize(TagBuffer i) const;
 		virtual void Deserialize(TagBuffer i);
-		void SetId(int32_t ttl);
-		int32_t GetId();
-		uint16_t Getflowid();
+		void SetId(uint32_t ttl);
+		uint32_t GetId();
+		uint32_t Getflowid();
 		uint32_t GetFlowSize();
 		void SetFlowSize(uint32_t fs);
 		
 		
 	private:
-		int32_t flow_stat;
+	uint32_t flow_stat;
 		uint32_t flow_size;
 		static uint16_t global_FLOWID_counter;
 

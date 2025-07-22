@@ -191,9 +191,9 @@ void SwitchNode::CheckAndSendResume(uint32_t inDev, uint32_t qIndex) {
     }
 }
 
-void SwitchNode::UpdateTorTable(uint32_t hostNodeId, std::string flowKey, uint32_t ts, uint32_t pktSize) {
+void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pktSize) {
     FlowPacketStampTime flowPacketStampTime;
-    flowPacketStampTime.flowKey = flowKey;
+    flowPacketStampTime.flow_id = flow_id;
     flowPacketStampTime.totalPktSize = pktSize;
     flowPacketStampTime.updateTime = Simulator::Now().GetNanoSeconds();
     auto it = m_torTable.find(hostNodeId);
@@ -206,7 +206,7 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, std::string flowKey, uint32
         m_torTable.insert(std::make_pair(hostNodeId, TorTable));
     }else{
         // 外层存在 hostNodeId：直接操作内层 map 的引用
-        auto torTable = it->second; // 使用引用避免拷贝
+        auto& torTable = it->second; // 使用引用避免拷贝
         flowPacketStampTime.beginTimeStamp = ts;
         flowPacketStampTime.endTimeStamp = ts;
         flowPacketStampTime.realBW = UINT32_MAX;
@@ -252,10 +252,13 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, std::string flowKey, uint32
 
 void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize) {
     FlowPacketStampTime flowPacketStampTime;
-    flowPacketStampTime.flowKey = pktType;
+    flowPacketStampTime.flow_id = pktType;
     flowPacketStampTime.totalPktSize = pktSize;
     flowPacketStampTime.beginTimeStamp = enqueueTime;
     flowPacketStampTime.endTimeStamp = dequeueTime;
+    // if(this->m_id == 133){
+        // std::cout<<"123\n";
+    // }
     if(dequeueTime == enqueueTime){
         //没有延迟，认为这段速率无限大
         flowPacketStampTime.realBW = UINT32_MAX;
@@ -321,23 +324,108 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
 //     }
 // }
 
+double TorTable::getHistoryBW(uint32_t minTime, uint32_t pktSize) {
+    uint32_t index = pktSize/1000;
+    while(index>0 && pktSizeMap.find(index)==pktSizeMap.end()){
+        index--;
+    }
+    if(pktSizeMap.find(index)==pktSizeMap.end()){
+       return -1;
+    }else{
+        return pktSizeMap.find(index)->second;
+    }
+}
+
+
+double TorTable::getRealBW(uint32_t minTime, uint32_t pktSize) {
+    double totalSize = 0.0;
+    uint32_t totalInterval = 0;
+    // for (const auto& pair : torTimeOrderMap) {
+    //     auto time = pair.first;
+    //     auto packet = pair.second;
+    //     (Simulator::Now().GetTimeStep() - time) 
+    //     // if(time < Simulator::Now().GetTimeStep()-2200){
+    //         // return UINT32_MAX;
+    //     // }
+        
+    //     // break;
+    //     // std::cout << "updateTime: " << time 
+    //     //           << ", FlowKey: " << packet.flowKey << "\n";
+    //     // if(time<minTime){
+    //     //     break;
+    //     // }
+    //     totalSize+=packet.totalPktSize;
+    //     totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
+    //     if(totalSize>pktSize){
+    //         break;
+    //     }
+    // }
+    uint32_t index = pktSize/1000;
+    while(index>0 && pktSizeMap.find(index)==pktSizeMap.end()){
+        index--;
+    }
+    if(pktSizeMap.find(index)==pktSizeMap.end() || index <=2){
+        for (const auto& pair : torTimeOrderMap) {
+            auto time = pair.first;
+            auto packet = pair.second;
+            // std::cout << "updateTime: " << time 
+            //           << ", FlowKey: " << packet.flowKey << "\n";
+            // if(time<minTime){
+            //     break;
+            // }
+            totalSize+=packet.totalPktSize;
+            totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
+            if(time<minTime){
+                break;
+            }
+        }
+    }else{
+        return pktSizeMap.find(index)->second;
+    }
+    double realBW = totalInterval==0?UINT32_MAX:totalSize * 8/totalInterval; //bit/ns
+    return realBW;
+}
+
 double SwitchNode::GetTorRate(uint32_t hostId, uint32_t pktSize)
 {
     auto it = m_torTable.find(hostId);
     if( it != m_torTable.end()){
         // 外层存在 hostNodeId：直接操作内层 map 的引用
         auto& torTable = it->second; // 使用引用避免拷贝
+
         // auto itt = innerMap.end();
         // itt--; 
         //过去16320ns(2 * RTT)的平均带宽
-        double totalSize = 0.0;
-        uint32_t totalInterval = 0;
+        // double totalSize = 0.0;
+        // uint32_t totalInterval = 0;
         uint32_t time = Simulator::Now().GetTimeStep()-uint32_t(16320);
-        double realBW = torTable.getRealBW(time,pktSize);//bit/ns
         // assert(realBW>=100);
         // 内层存在 flowKey：直接修改原对象
         // FlowPacketStampTime& existing = itt->second;
         // return existing.realBW;
+        if(pktSize>100000){
+            double historyBW = torTable.getHistoryBW(time,pktSize);
+            if(historyBW <0){
+                double accu_value = 0.0;
+                uint32_t count = 0;
+                for(auto itt : m_torTable){
+                    uint32_t other_hostId = itt.first;
+                    if(other_hostId == hostId){
+                        continue;
+                    }
+                    auto other_torTable = it->second; // 使用引用避免拷贝
+                    double other_historyBW = other_torTable.getHistoryBW(time,pktSize);
+                    if(historyBW>0){
+                        accu_value+=other_historyBW;
+                        count++;
+                    }
+                }
+                if(count>0){
+                    return accu_value/count;
+                }
+            }
+        }
+        double realBW = torTable.getRealBW(time,pktSize);//bit/ns
         return realBW;
     }else{
         return UINT32_MAX;
@@ -403,14 +491,18 @@ double SwitchNode::GetPktRate(uint32_t pktTypeId, uint32_t pktSize)
     }
 }
 
-uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktSize)
+uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktNum)
 {
     auto it = m_pktTable.find(pktTypeId);
     if(it == m_pktTable.end()){
-        return UINT32_MAX;
+        return 0;
     }else{
         auto& pktTable = it->second; // 使用引用避免拷贝-
-        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktSize);
+        if(pktNum<10){
+            return 0;
+        }
+        // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
+        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
         return latency;
     }
 }
@@ -667,4 +759,78 @@ uint64_t SwitchNode::GetTxBytesOutDev(uint32_t outdev) {
     return m_txBytes[outdev];
 }
 
+void PktTable::insert(const FlowPacketStampTime& packet) {
+    flowMap.insert({packet.updateTime, packet});
+    if(flowMap.size()>40000){
+        // 获取指向最后一个元素的反向迭代器
+        auto rit = flowMap.rbegin();
+        // 将反向迭代器向前移动n-1位（或到rend()）
+        std::advance(rit, flowMap.size()-40000);
+
+        // 将反向迭代器转换为正向迭代器（指向待删除范围的起始位置）
+        auto eraseStart = rit.base(); // base() 返回下一个位置的正向迭代器
+        // 删除区间 [eraseStart, flowMap.end())
+        flowMap.erase(eraseStart, flowMap.end());
+    }
+}
+
+double PktTable::getRealBW(uint32_t minTime, uint32_t pktSize) {
+    double totalSize = 0.0;
+    uint32_t totalInterval = 0;
+    for (auto& pair : flowMap) {
+        auto time = pair.first;
+        auto packet = pair.second;
+        // std::cout << "updateTime: " << time 
+        //           << ", FlowKey: " << packet.flowKey << "\n";
+        // if(time<minTime){
+        //     break;
+        // }
+        totalSize+=packet.totalPktSize;
+        totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
+        if(totalSize>pktSize){
+            break;
+        }
+    }
+    double realBW = totalInterval==0?UINT32_MAX:totalSize * 8/totalInterval; //bit/ns
+    return realBW;
+}
+
+
+uint32_t PktTable::getLatency(uint32_t minTime, uint32_t pktNum) {
+    if(Simulator::Now().GetTimeStep() != curTime){
+        curTime = Simulator::Now().GetTimeStep();
+        cacheData.clear();
+    }
+    uint32_t latency = 0;
+    // uint32_t temp =  Simulator::Now().GetTimeStep()-pktNum* 100;
+    // minTime = std::min(minTime,temp);
+    if(cacheData.find(minTime) == cacheData.end()){
+        uint32_t totalSize = 0;
+        uint32_t totalInterval = 0;
+        uint32_t count = 0;
+        for (const auto& pair : flowMap) {
+            auto time = pair.first;
+            auto packet = pair.second;
+            // std::cout << "updateTime: " << time 
+            //           << ", FlowKey: " << packet.flowKey << "\n";
+            // if(time<minTime){
+            //     break;
+            // }
+            totalSize+=packet.totalPktSize;
+            count++;
+            totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
+            // if(count>pktNum && time < minTime){
+            if(time < minTime){
+                break;
+            }
+        }
+        if(count!=0){
+            latency = ceil((totalInterval+0.0)/count); //bit/ns
+        }
+        cacheData[minTime] = latency;
+    }else{
+        latency = cacheData[minTime];
+    }
+    return latency;
+}
 } /* namespace ns3 */

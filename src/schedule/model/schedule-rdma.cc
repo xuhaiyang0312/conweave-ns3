@@ -187,7 +187,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
     bool newWQE = false;
     std::vector<Ptr<WQE>> finishedWQEList;
     for(auto wqe : WQEs){
-        if(Simulator::Now().GetNanoSeconds() + pow(2,roundMax)  >= wqe->arrivalTime){
+        if(Simulator::Now().GetNanoSeconds() >= wqe->arrivalTime){
             arrivedWQEs.push_back(wqe);
             auto it = remove(WQEs.begin(), WQEs.end(), wqe); 
             WQEs.erase(it);
@@ -209,7 +209,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
         //没有资源，返回空集合
         return finishedWQEList;
     }
-    vector<Ptr<WQE>> curWQEList;
+    vector<Ptr<WQE>> curWQEList = arrivedWQEs;
     std::map<std::string,uint32_t> carryTimeMap;
     // for(uint32_t i = 0;i<buckets.size();i++){ 
     //   std::cout<<"\n ===== Round "<< i <<" ===== \n";
@@ -233,6 +233,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
     //计算lambda = 1 + 
     //遍历可选的路径，计算单位时间最短效用函数
     double f_max = 0.0;
+    uint32_t realPkySize = Settings::packet_payload + 14;
     for(uint32_t i = 0; i <arrivedWQEs.size(); i++){
         Ptr<WQE> wqe = arrivedWQEs[i];
         uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
@@ -241,36 +242,68 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
         uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
         uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
         std::string key = this->network->getPathKey(srcTorId,dstTorId);
+        //获取目的地和其Tor之间的带宽
+        double hostTorRate = DynamicCast<QbbNetDevice>(node->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
+        Ptr<Node> dstNode = nodeMap[wqe->dst];
+        Ptr<Node> srcNode = nodeMap[wqe->src];
+        double dstTorRate = DynamicCast<QbbNetDevice>(dstNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
+        Ptr<SwitchNode> srcTorNode = DynamicCast<SwitchNode>(nodeMap[srcTorId]);
+        Ptr<SwitchNode> dstTorNode = DynamicCast<SwitchNode>(nodeMap[dstTorId]);
+        uint32_t pktType = wqe->pg;//数据报
+        // if(wqe->id == 1476){
+        //     std::cout<<"123\n";
+        // }
+        uint32_t pktSize = ceil((wqe->size+0.0)/Settings::packet_payload);
 
-        uint32_t pktSize = wqe->size;
+        if(srcTorId == dstTorId){
+            double torRate = srcTorNode->GetTorRate(wqe->src,wqe->size); //bit/ns
+        //     uint32_t carryTime = std::ceil(double(wqe->size * 8) / torRate);
+        //     uint32_t lat = srcTorNode->GetPktDelay(pktType, pktSize);
+        //     carryTime += (std::ceil(double(realPkySize * 8) / hostTorRate));
+        //     carryTime += (std::ceil(double(realPkySize * 8) / dstTorRate));
+        //     carryTime += (1000) * 2;
+
+        }
+        
+        // uint32_t pktSize = wqe->size;
+        // uint32_t pktSize = wqe->size + ceil(wqe->size/Settings::packet_payload) * 14;
+        
         //更新速率
         if(network->pathMap.find(key) == network->pathMap.end()){
-            assert(network->pathMap.find(key) == network->pathMap.end());
+            assert(network->pathMap.find(key) != network->pathMap.end());
             continue;
         }else{
-            //获取目的地和其Tor之间的带宽
-            double hostTorRate = DynamicCast<QbbNetDevice>(node->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
-            Ptr<Node> dstNode = nodeMap[wqe->dst];
-            Ptr<Node> srcNode = nodeMap[wqe->src];
-            double dstTorRate = DynamicCast<QbbNetDevice>(dstNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
-            Ptr<SwitchNode> srcTorNode = DynamicCast<SwitchNode>(nodeMap[srcTorId]);
-            Ptr<SwitchNode> dstTorNode = DynamicCast<SwitchNode>(nodeMap[dstTorId]);
             std::map<uint32_t, Ptr<NetworkPath>> pathList = network->pathMap[key];
             // uint32_t carryTime_min = pow(2,roundMax);
             for(auto &pair : pathList){
-                // uint32_t latency = 0;
+                uint32_t latency = 0;
                 Ptr<NetworkPath> path = pair.second;
+                if(!path->isValiable()){
+                    continue;
+                }
                 uint32_t pathId = path->id;
                 std::vector<double> bwVec;
                 Ptr<SwitchNode> curNode = srcTorNode;
-                uint32_t pktType = 1;//数据报
+                
                 for(uint32_t k = 0 ;k<5;k++){
-                    double realBWPkt = curNode->GetPktRate(pktType, pktSize);
-                    if(realBWPkt>0 ){
-                        bwVec.push_back(realBWPkt);
+                    if(curNode->GetId() == dstTorNode->GetId()){
+                        //获取目的地和其Tor之间的带宽
+                        // double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
+                        // bwVec.push_back(dstTorRate);
+                        // double realBWPkt = nextNode->GetPktRate(pktType, pktSize);
+                        // if(realBWPkt>0 ){
+                            // bwVec.push_back(realBWPkt);
+                        // }
+                        uint32_t latt = curNode->GetPktDelay(pktType, pktSize);
+                        latency+=latt;
+                        break;
                     }
-                    // uint32_t lat = curNode->GetPktDelay(pktType, pktSize);
-                    // latency+=lat;
+                    // double realBWPkt = curNode->GetPktRate(pktType, pktSize);
+                    // if(realBWPkt>0 ){
+                        // bwVec.push_back(realBWPkt);
+                    // }
+                    uint32_t lat = curNode->GetPktDelay(pktType, pktSize);
+                    latency+=lat;
                     //获取每个路径的实时速率
                     uint32_t outDev = curNode->m_mmu->m_ecmpRouting.GetOutPortFromPath(pathId, k);//对于这条路径上第k个交换机节点，获取这条路径的下一个出口
                     Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(curNode->GetDevice(outDev));
@@ -285,18 +318,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
                     Ptr<SwitchNode> nextNode = DynamicCast<SwitchNode>(devChannel ->GetNode());
                     // std::cout<<curNode->GetId()<<" --> "<<nextNode->GetId ()<<"\n";
                     curNode = nextNode;
-                    if(nextNode->GetId() == dstTorNode->GetId()){
-                        //获取目的地和其Tor之间的带宽
-                        // double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
-                        // bwVec.push_back(dstTorRate);
-                        double realBWPkt = nextNode->GetPktRate(pktType, pktSize);
-                        if(realBWPkt>0 ){
-                            bwVec.push_back(realBWPkt);
-                        }
-                        // uint32_t latt = curNode->GetPktDelay(pktType, pktSize);
-                        // latency+=latt;
-                        break;
-                    }
+
                 }
 
                 // Ptr<NetworkPath> path = pair.second;
@@ -312,12 +334,12 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
                 // uint32_t carryTime = std::ceil(double(wqe->size * 8) / v) ;
                 uint32_t carryTime = std::ceil(double(wqe->size * 8) / torRate);
                 for(auto velocity : bwVec){
-                    carryTime += (std::ceil(double(wqe->size * 8) / velocity));
+                    carryTime += (std::ceil(double(realPkySize * 8) / velocity));
                 }
-                carryTime += (std::ceil(double(wqe->size * 8) / hostTorRate));
-                carryTime += (std::ceil(double(wqe->size * 8) / dstTorRate));
+                carryTime += (std::ceil(double(realPkySize * 8) / hostTorRate));
+                carryTime += (std::ceil(double(realPkySize * 8) / dstTorRate));
                 carryTime += (path->delay ) * (path->hopNum + 2);
-                // carryTime+=latency;
+                carryTime+=latency;
                 uint32_t idleTime = getIdleStartTime(wqe,path);
                 uint32_t st = std::max(idleTime,wqe->arrivalTime);
                 st = std::max(uint32_t(Simulator::Now().GetTimeStep()), st);
@@ -343,125 +365,131 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule()
     //计算IntervalNum = \alpha = \lfloor \frac{\log f(J) - \log f_{min}}{\log \lambda - \log (\lambda -1 )} \rfloor +1 
     uint32_t intervalNum = floor( (log(f_J) - log (f_min)) / (log(gamma) - log(gamma -1))) + 1;
     cout<<Simulator::Now()<<" f_J = "<<f_J << "  f_min = "<<f_min<<" lambda ="<<lambda <<"\n";
-    std::vector<std::vector<Ptr<WQE>>> buckets = ScheduleUtils::splitWQE(arrivedWQEs,roundMax);
-    for(uint32_t i = 0; i <roundMax; i++){
-        uint32_t C_count = 0; //同一个round里的wqe共享一个price
-        // cout<<" ===== Round "<<i<<" ===== \n";
-        if(C<=C_count){
-            break;
-        }
-        
-        // curWQEList.clear();
-        // curWQEList.insert(curWQEList.end(),unfinishedWQEList.begin(),unfinishedWQEList.end());
-        ScheduleUtils::removeDuplicatesFast(curWQEList,finishedWQEList);
-        curWQEList.insert(curWQEList.end(),buckets[i].begin(),buckets[i].end());
-        if(curWQEList.size()==0){
-            continue;
-        }
-        // for(uint32_t j = 0; j<intervalNum;j++){
-        // cout<<" ===== Interval = "<<intervalNum<<" ===== \n";
+    // std::vector<std::vector<Ptr<WQE>>> buckets = ScheduleUtils::splitWQE(arrivedWQEs,roundMax);
+    
+    uint32_t C_count = 0; //同一个round里的wqe共享一个price
+    // cout<<" ===== Round "<<i<<" ===== \n";
+    // if(C<=C_count){
+    //     break;
+    // }
+    
+    // curWQEList.clear();
+    // curWQEList.insert(curWQEList.end(),unfinishedWQEList.begin(),unfinishedWQEList.end());
+    // ScheduleUtils::removeDuplicatesFast(curWQEList,finishedWQEList);
+    // curWQEList.insert(curWQEList.end(),buckets[i].begin(),buckets[i].end());
+    // if(curWQEList.size()==0){
+        // continue;
+    // }
+    // for(uint32_t j = 0; j<intervalNum;j++){
+    // cout<<" ===== Interval = "<<intervalNum<<" ===== \n";
+    // if(network->totalWQENum >=C){
+    //     break;
+    // }
+    double price = pow(lambda, double(Capacity - C) / double(Capacity));
+    cout<<Simulator::Now()<<": Round "<<curRound<<" price = pow("<< lambda <<","<<Capacity - C<<" / "<<Capacity <<") = "<<price<< " Scheduled_WQE_num = "<<network->totalWQENum<<"\n";
+    uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,curRound)*1000; //微秒级调度
+    for(uint32_t k = 0; k <curWQEList.size(); k++){
+        // cout<<" ===== WQE "<<curWQEList[k]->id<<" / "<<intervalNum<<" ===== \n";
+        // curWQEList[k]->print();
+        double mu_max = 0.0;
         // if(network->totalWQENum >=C){
         //     break;
         // }
-        double price = pow(lambda, double(Capacity - C) / double(Capacity));
-        cout<<Simulator::Now()<<": Round "<<i<<" price = pow("<< lambda <<","<<Capacity - C<<" / "<<Capacity <<") = "<<price<< "Scheduled_WQE_num = "<<network->totalWQENum<<"\n";
-        uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,i); //微秒级调度
-        for(uint32_t k = 0; k <curWQEList.size(); k++){
-            // cout<<" ===== WQE "<<curWQEList[k]->id<<" / "<<intervalNum<<" ===== \n";
-            // curWQEList[k]->print();
-            double mu_max = 0.0;
-            // if(network->totalWQENum >=C){
-            //     break;
-            // }
-            Ptr<NetworkPath> path_target;
-            Ptr<WQE> wqe = curWQEList[k];
-            uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
-            uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
-            
-            uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
-            uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
-            std::string key = this->network->getPathKey(srcTorId,dstTorId);
-            // std::string key = std::to_string(wqe->src) + "," + std::to_string(wqe->dst);
-            if(network->pathMap.find(key) == network->pathMap.end() && srcTorId != dstTorId){
-                assert(network->pathMap.find(key) != network->pathMap.end());
-                continue;
-            }else{
-                // std::map<uint32_t, Ptr<NetworkPath>> pathList = network->pathMap[key];
-                uint32_t ct_target = timeSlot_max;
-                uint32_t st_target = timeSlot_max;
-                uint32_t robinIndex = network->robinMap[key];
-                uint32_t targetIndex = 0;
-                std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
+        Ptr<NetworkPath> path_target;
+        Ptr<WQE> wqe = curWQEList[k];
+        uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
+        uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
+        
+        uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+        uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+        std::string key = this->network->getPathKey(srcTorId,dstTorId);
+        // std::string key = std::to_string(wqe->src) + "," + std::to_string(wqe->dst);
+        if(network->pathMap.find(key) == network->pathMap.end() && srcTorId != dstTorId){
+            assert(network->pathMap.find(key) != network->pathMap.end());
+            continue;
+        }else{
+            // std::map<uint32_t, Ptr<NetworkPath>> pathList = network->pathMap[key];
+            uint32_t ct_target = timeSlot_max;
+            uint32_t st_target = timeSlot_max;
+            uint32_t robinIndex = network->robinMap[key];
+            uint32_t targetIndex = 0;
+            std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
 
-                //获取目的地和其Tor之间的带宽
-                // double hostTorRate = DynamicCast<QbbNetDevice>(node->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
-                // Ptr<Node> dstNode = nodeMap[wqe->dst];
-                // double dstTorRate = DynamicCast<QbbNetDevice>(dstNode->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
-                for(uint32_t index = 0; index< pathList.size(); index++){
-                    Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
-                    // auto &pair : pathList(qIndex + m_rrlast) % qCnt
-                    // Ptr<NetworkPath> path = pair.second;
-                    // double v = path->velocity;
-                    //两个host节点和tor之间的带宽算进去
-                    Ptr<SwitchNode> srcTorNode = DynamicCast<SwitchNode>(nodeMap[srcTorId]);
-                    double  torRate = srcTorNode->GetTorRate(wqe->src,wqe->size); //bit/ns
-                    // v = min(v,torRate);
-                    // v = min(v,min(hostTorRate,dstTorRate));
-                    // // uint32_t carryTime = std::ceil(double(wqe->size * 8) / v);
-                    // uint32_t carryTime = std::ceil(double(wqe->size * 8) / torRate);
-                    // for(auto velocity : path->velocityList){
-                    //     carryTime += (std::ceil(double(wqe->size * 8) / velocity));
-                    // }
-                    // carryTime += (std::ceil(double(wqe->size * 8) / hostTorRate));
-                    // carryTime += (std::ceil(double(wqe->size * 8) / dstTorRate));
-                    // carryTime += (path->delay ) * path->hopNum;
-                    std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(wqe->dst)+","+std::to_string(path->id);
-                    uint32_t carryTime = carryTimeMap[carryTimeKey];
-                    uint32_t idleTime = getIdleStartTime(wqe,path);
-                    uint32_t st = std::max(idleTime,wqe->arrivalTime);
-                    st = std::max(uint32_t(Simulator::Now().GetTimeStep()), st);
-                    // uint32_t ct = st + carryTime + (path->delay + wqe->size * 8/100) * path->hopNum ;
-                    uint32_t ct = st + carryTime ;
-                    
-                    if(ct>timeSlot_max){
-                        continue;
-                    }
-                    double cost = carryTime * price ; //微秒计算 
-                    double ufv = uf->compute(wqe->weight,wqe->deadLine,ct);
-                    double mu = ufv - cost;
-                    if(mu >0){
-                        if( mu > mu_max){
-                            mu_max = mu;
-                            path_target = path;
-                            ct_target = ct;
-                            st_target = st;
-                            targetIndex = index;
-                        }
-                    }
+            //获取目的地和其Tor之间的带宽
+            // double hostTorRate = DynamicCast<QbbNetDevice>(node->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
+            // Ptr<Node> dstNode = nodeMap[wqe->dst];
+            // double dstTorRate = DynamicCast<QbbNetDevice>(dstNode->GetDevice(1))->GetDataRate().GetBitRate() / 1000000000;
+            for(uint32_t index = 0; index< pathList.size(); index++){
+                Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
+                if(!path->isValiable()){
+                    continue;
                 }
-                if(mu_max >0 ){
-                    //更新idleStartTime和totalWQENum
-                    // wqe->print();
-                    cout<<" total_WQE_num = "<<network->totalWQENum<<" path_target = "<<path_target->id<<" ct_target = "<<ct_target<<"\n";
-                    // path_target->idleStartTime = ct_target;
-                    std::string idleKey = path_target->getIdleKey(wqe->src,wqe->dst,path_target->id);
-                    path_target->idleStartTime[idleKey] = ct_target;
-                    network->robinMap[key] = targetIndex+1;
-                    network->totalWQENum ++;
-                    finishedWQEList.push_back(wqe);
-                    wqe->startTime = st_target;
-                    wqe->completionTime = ct_target;
-                    wqe->targetPath = path_target;
-                    C_count++;
-                    if(C<=C_count){
-                        break;
+                // auto &pair : pathList(qIndex + m_rrlast) % qCnt
+                // Ptr<NetworkPath> path = pair.second;
+                // double v = path->velocity;
+                //两个host节点和tor之间的带宽算进去
+                Ptr<SwitchNode> srcTorNode = DynamicCast<SwitchNode>(nodeMap[srcTorId]);
+                double  torRate = srcTorNode->GetTorRate(wqe->src,wqe->size); //bit/ns
+                // v = min(v,torRate);
+                // v = min(v,min(hostTorRate,dstTorRate));
+                // // uint32_t carryTime = std::ceil(double(wqe->size * 8) / v);
+                // uint32_t carryTime = std::ceil(double(wqe->size * 8) / torRate);
+                // for(auto velocity : path->velocityList){
+                //     carryTime += (std::ceil(double(wqe->size * 8) / velocity));
+                // }
+                // carryTime += (std::ceil(double(wqe->size * 8) / hostTorRate));
+                // carryTime += (std::ceil(double(wqe->size * 8) / dstTorRate));
+                // carryTime += (path->delay ) * path->hopNum;
+                std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(wqe->dst)+","+std::to_string(path->id);
+                uint32_t carryTime = carryTimeMap[carryTimeKey];
+                uint32_t idleTime = getIdleStartTime(wqe,path);
+                // uint32_t st = std::max(idleTime,wqe->arrivalTime);
+                uint32_t st = Simulator::Now().GetTimeStep();
+                // st = std::max(uint32_t(Simulator::Now().GetTimeStep()), st);
+                // uint32_t ct = st + carryTime + (path->delay + wqe->size * 8/100) * path->hopNum ;
+                // uint32_t ct = st + carryTime ;
+                uint32_t ct = std::max(idleTime,st) + carryTime ;
+                
+                if(ct>timeSlot_max){
+                    continue;
+                }
+                double cost = carryTime * price ; //微秒计算 
+                double ufv = uf->compute(wqe->weight,wqe->deadLine,ct);
+                double mu = ufv - cost;
+                if(mu >0){
+                    if( mu > mu_max){
+                        mu_max = mu;
+                        path_target = path;
+                        ct_target = ct;
+                        st_target = st;
+                        targetIndex = index;
                     }
                 }
             }
+            if(mu_max >0 ){
+                //更新idleStartTime和totalWQENum
+                // wqe->print();
+                cout<<" total_WQE_num = "<<network->totalWQENum<<" path_target = "<<path_target->id<<" ct_target = "<<ct_target<<"\n";
+                // path_target->idleStartTime = ct_target;
+                std::string idleKey = path_target->getIdleKey(wqe->src,wqe->dst,path_target->id);
+                path_target->idleStartTime[idleKey] = ct_target;
+                network->robinMap[key] = targetIndex+1;
+                network->totalWQENum ++;
+                finishedWQEList.push_back(wqe);
+                wqe->startTime = st_target;
+                wqe->completionTime = ct_target;
+                wqe->targetPath = path_target;
+                C_count++;
+                if(C<=C_count){
+                    break;
+                }
+                path_target->increaseLoad();
+            }
         }
-        // }
-        CDecrement(C_count);
     }
+    // }
+    CDecrement(C_count);
+    curRound = (curRound+1)%roundMax;
     std::sort(finishedWQEList.begin(), finishedWQEList.end(),
         [](const Ptr<WQE>& a, const Ptr<WQE>& b) {
             return a->startTime < b->startTime; // 按 startTime 升序

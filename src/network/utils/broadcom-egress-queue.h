@@ -47,7 +47,7 @@ namespace ns3 {
 		TracedCallback<Ptr<const Packet>, uint32_t> m_traceBeqEnqueue;
 		TracedCallback<Ptr<const Packet>, uint32_t> m_traceBeqDequeue;
 		
-		std::unordered_map<int32_t, Time> current_pause_time;
+		std::unordered_map<uint32_t, Time> current_pause_time;
 
 	private:
 		bool DoEnqueue(Ptr<Packet> p, uint32_t qIndex);

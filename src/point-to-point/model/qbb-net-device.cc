@@ -135,7 +135,7 @@ int RdmaEgressQueue::GetNextQindex(bool paused[]) {
                 // not available now
             } else {
                 // blocked by PFC
-                int32_t flowid = m_qpGrp->Get((qIndex + m_rrlast) % fcount)->m_flow_id;
+                uint32_t flowid = m_qpGrp->Get((qIndex + m_rrlast) % fcount)->m_flow_id;
                 if (!MAP_KEY_EXISTS(current_pause_time, flowid))
                     current_pause_time[flowid] = Simulator::Now();
             }
@@ -145,7 +145,7 @@ int RdmaEgressQueue::GetNextQindex(bool paused[]) {
                 continue;
             // Check if the flow has been blocked by PFC
             {
-                int32_t flowid = m_qpGrp->Get((qIndex + m_rrlast) % fcount)->m_flow_id;
+                uint32_t flowid = m_qpGrp->Get((qIndex + m_rrlast) % fcount)->m_flow_id;
                 if (MAP_KEY_EXISTS(current_pause_time, flowid)) {
                     Time tdiff = Simulator::Now() - current_pause_time[flowid];
                     if (!MAP_KEY_EXISTS(acc_pause_time, flowid))
@@ -325,7 +325,7 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             packet->RemovePacketTag(enqueueTSTag);
             uint32_t enqueueTime = enqueueTSTag.GetEnqueueTSTag();
             uint32_t dequeueTime = Simulator::Now().GetTimeStep();
-            uint32_t pkt_type = qIndex>0?1:0;
+            uint32_t pkt_type = qIndex;
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
             sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize());
             TransmitStart(p);
@@ -427,21 +427,31 @@ bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader 
     bool res = m_queue->Enqueue(packet, qIndex);
     if(res && ch.l3Prot != 0xFE){ //不统计PFC报文
         //TOR记录packet入队时刻
-        std::string flowKey = std::to_string(ch.sip )+","+ std::to_string(ch.dip) + ","; //srcIp,dstIp,srcPort,dstPort,protocol
-        // EnqueueTSTag enqueueTSTag;
-        if (ch.l3Prot == 0x6)
-            flowKey = flowKey +std::to_string(ch.tcp.sport) + ","+ std::to_string(ch.tcp.dport) + "," +std::to_string(ch.l3Prot);
-        else if (ch.l3Prot == 0x11)  // XXX RDMA traffic on UDP
-            flowKey = flowKey +std::to_string(ch.udp.sport) + ","+ std::to_string(ch.udp.dport) + "," +std::to_string(ch.l3Prot);
-        else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD)  // ACK or NACK
-            flowKey = flowKey +std::to_string(ch.ack.sport) + ","+ std::to_string(ch.ack.dport) + "," +std::to_string(ch.l3Prot);
-        else  if (ch.l3Prot == 0xFF)  // CNP
-            flowKey = flowKey +std::to_string(ch.cnp.sport) + ","+ std::to_string(ch.cnp.dport) + "," +std::to_string(ch.l3Prot);
-        else{
-            std::cout << "[ERROR] Sw("
-            << "Cannot support other protoocls than TCP/UDP (l3Prot:" << ch.l3Prot << ")"
-            << std::endl;
+        uint32_t flow_id;
+        FlowIDNUMTag fit;
+        if (packet->PeekPacketTag(fit)) {
+            flow_id = fit.GetId();
+        }else{
+            NS_ASSERT_MSG(true,"no flow_id");
         }
+        if(flow_id == 1416){
+            std::cout<<"123\n";
+        }
+        // std::string flowKey = std::to_string(ch.sip )+","+ std::to_string(ch.dip) + ","; //srcIp,dstIp,srcPort,dstPort,protocol
+        // EnqueueTSTag enqueueTSTag;
+        // if (ch.l3Prot == 0x6)
+        //     flowKey = flowKey +std::to_string(ch.tcp.sport) + ","+ std::to_string(ch.tcp.dport) + "," +std::to_string(ch.l3Prot);
+        // else if (ch.l3Prot == 0x11)  // XXX RDMA traffic on UDP
+        //     flowKey = flowKey +std::to_string(ch.udp.sport) + ","+ std::to_string(ch.udp.dport) + "," +std::to_string(ch.l3Prot);
+        // else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD)  // ACK or NACK
+        //     flowKey = flowKey +std::to_string(ch.ack.sport) + ","+ std::to_string(ch.ack.dport) + "," +std::to_string(ch.l3Prot);
+        // else  if (ch.l3Prot == 0xFF)  // CNP
+        //     flowKey = flowKey +std::to_string(ch.cnp.sport) + ","+ std::to_string(ch.cnp.dport) + "," +std::to_string(ch.l3Prot);
+        // else{
+        //     std::cout << "[ERROR] Sw("
+        //     << "Cannot support other protoocls than TCP/UDP (l3Prot:" << ch.l3Prot << ")"
+        //     << std::endl;
+        // }
         IsTorTag isTorTag;
         bool res = packet->RemovePacketTag(isTorTag);
         // FlowIdTag t;
@@ -454,7 +464,8 @@ bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader 
             //记录数据包的到达时间
             uint32_t ts = Simulator::Now().GetNanoSeconds();
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
-            sw->UpdateTorTable(hostId,flowKey,ts,packet->GetSize());
+            
+            sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize());
         }
         
         EnqueueTSTag enqueueTSTag;

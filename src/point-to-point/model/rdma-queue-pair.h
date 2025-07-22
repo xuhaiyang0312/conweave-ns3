@@ -69,7 +69,7 @@ class RdmaQueuePair : public Object {
     Time m_nextAvail;     //< Soonest time of next send
     uint32_t wp;          // current window of packets
     uint32_t lastPktSize;
-    int32_t m_flow_id;
+    uint32_t m_flow_id;
     Time m_timeout;
     Ptr<RdmaQueuePair> nextQP = NULL; //排在后面的WQE
     uint32_t nextQPNum = 0; //排在后面的WQE的数量
@@ -156,7 +156,7 @@ class RdmaQueuePair : public Object {
     void SetWin(uint32_t win);
     void SetBaseRtt(uint64_t baseRtt);
     void SetVarWin(bool v);
-    void SetFlowId(int32_t v);
+    void SetFlowId(uint32_t v);
     void SetTimeout(Time v);
 
     uint64_t GetBytesLeft();
@@ -216,7 +216,7 @@ class RdmaRxQueuePair : public Object {  // Rx side queue pair
     uint32_t m_lastNACK;
     EventId QcnTimerEvent;  // if destroy this rxQp, remember to cancel this timer
     IrnSackManager m_irn_sack_;
-    int32_t m_flow_id;
+    uint32_t m_flow_id;
 
     static TypeId GetTypeId(void);
     RdmaRxQueuePair();

@@ -201,7 +201,7 @@ Ptr<RdmaQueuePair> RdmaHw::GetQp(uint64_t key) {
 }
 void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip,
                           uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt,
-                          int32_t flow_id, uint32_t pathId) {
+                          uint32_t flow_id, uint32_t pathId) {
     // create qp
     Ptr<RdmaQueuePair> qp = CreateObject<RdmaQueuePair>(pg, sip, dip, sport, dport);
     qp->SetSize(size);
@@ -220,7 +220,8 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
         qp->irn.m_rtoHigh = m_irn_rtoHigh;
     }
 
-    uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100 ,pg);
+    // uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100 ,pg);
+    uint64_t key = GetQpKey( dip.Get(),  sport , dport ,pg);
     // uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100,pg ,pathId);
     Ptr<RdmaQueuePair> existedQP = GetQp(key);
     if(existedQP!=NULL){
@@ -264,7 +265,8 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
 
 void RdmaHw::DeleteQueuePair(Ptr<RdmaQueuePair> qp) {
     // remove qp from the m_qpMap
-    uint64_t key = GetQpKey(qp->dip.Get(), qp->sport/100 * 100, qp->dport/100 * 100, qp->m_pg);
+    // uint64_t key = GetQpKey(qp->dip.Get(), qp->sport/100 * 100, qp->dport/100 * 100, qp->m_pg);
+    uint64_t key = GetQpKey(qp->dip.Get(), qp->sport, qp->dport, qp->m_pg);
 
     // record to Akashic record
     NS_ASSERT(akashic_Qp.find(key) == akashic_Qp.end());  // should not be already existing
@@ -299,7 +301,7 @@ Ptr<RdmaRxQueuePair> RdmaHw::GetRxQp(uint32_t sip, uint32_t dip, uint16_t sport,
         q->sport = sport;
         q->dport = dport;
         q->m_ecn_source.qIndex = pg;
-        q->m_flow_id = -1;     // unknown
+        q->m_flow_id = UINT32_MAX;     // unknown
         m_rxQpMap[rxKey] = q;  // store in map
         return q;
     }
@@ -395,7 +397,7 @@ int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
         uint64_t rxKey = GetRxQpKey(ch.sip, ch.udp.sport, ch.udp.dport, ch.udp.pg);
         if (akashic_RxQp.find(rxKey) != akashic_RxQp.end()) {
             // printf("[GetRxQPUDP] Akashic access: %u(%d) -> %u(%d)\n", this->m_node->GetId(),
-            // ch.udp.dport, ch.sip, ch.udp.sport);
+            // ch.udp.dport, ch.sip, ch.udp.sport); 
             return 1;  // just drop
         } else {
             printf("ERROR: UDP NIC cannot find the flow\n");
@@ -411,12 +413,12 @@ int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
     rxQp->m_ecn_source.total++;
     rxQp->m_milestone_rx = m_ack_interval;
 
-    if (rxQp->m_flow_id < 0) {
+    // if (rxQp->m_flow_id < 0) {
         FlowIDNUMTag fit;
         if (p->PeekPacketTag(fit)) {
             rxQp->m_flow_id = fit.GetId();
         }
-    }
+    // }
 
     bool cnp_check = false;
     int x = ReceiverCheckSeq(ch.udp.seq, rxQp, payload_size, cnp_check);
@@ -427,6 +429,9 @@ int RdmaHw::ReceiveUdp(Ptr<Packet> p, CustomHeader &ch) {
         p->PeekPacketTag(fst);
         if(fst.GetType() == FlowStatTag::FLOW_END || fst.GetType() == FlowStatTag::FLOW_START_AND_END){
             //最后一个数据包，记录时间戳(接收端只能获取flowId)
+            // if(rxQp->m_flow_id == 158){
+            //     std::cout<<"123!\n";
+            // }
             m_qpSemiCompleteCallback(rxQp->m_flow_id);
         }
 
@@ -514,7 +519,8 @@ int RdmaHw::ReceiveCnp(Ptr<Packet> p, CustomHeader &ch) {
     uint32_t i;
     
     // get qp
-    uint64_t key = GetQpKey(ch.sip, dport/100 * 100 , sport/100 * 100 , qIndex);
+    // uint64_t key = GetQpKey(ch.sip, dport/100 * 100 , sport/100 * 100 , qIndex);
+    uint64_t key = GetQpKey(ch.sip, dport , sport , qIndex);
     // std::cout<< "get qp: "<< ch.dip<<" "<<dport<<" "<<sport <<" "<< qIndex <<" "<<key<<"\n";
     // std::cout<< "get qp: "<< ch.sip<<" "<<dport<<" "<<sport <<" "<< qIndex <<" "<<key<<"\n";
     Ptr<RdmaQueuePair> qp = GetQp(key);
@@ -572,7 +578,8 @@ int RdmaHw::ReceiveAck(Ptr<Packet> p, CustomHeader &ch) {
     uint32_t seq = ch.ack.seq;
     uint8_t cnp = (ch.ack.flags >> qbbHeader::FLAG_CNP) & 1;
     int i;
-    uint64_t key = GetQpKey(ch.sip, port/100 * 100, sport/100 * 100, qIndex);
+    // uint64_t key = GetQpKey(ch.sip, port/100 * 100, sport/100 * 100, qIndex);
+    uint64_t key = GetQpKey(ch.sip, port, sport, qIndex);
     Ptr<RdmaQueuePair> qp = GetQp(key);
     if (qp == NULL) {
         // lookup akashic memory
@@ -853,7 +860,8 @@ void RdmaHw::QpComplete(Ptr<RdmaQueuePair> qp) {
         Ptr<RdmaQueuePair> nextQP = qp->nextQP;
 
         // add qp
-        int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport/100 * 100 , nextQP->dport/100 *100,nextQP->m_pg);
+        // int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport/100 * 100 , nextQP->dport/100 *100,nextQP->m_pg);
+        int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport , nextQP->dport,nextQP->m_pg);
         uint32_t nic_idx = GetNicIdxOfQp(nextQP);
         m_nic[nic_idx].qpGrp->AddQp(nextQP);
         // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
@@ -952,10 +960,18 @@ Ptr<Packet> RdmaHw::GetNxtPacket(Ptr<RdmaQueuePair> qp) {
     {
         FlowIDNUMTag fint;
         if (!p->PeekPacketTag(fint)) {
+            // if(qp->m_flow_id == 158){
+            //     std::cout<<"123!\n";
+            // }
             fint.SetId(qp->m_flow_id);
             fint.SetFlowSize(qp->m_size);
             p->AddPacketTag(fint);
         }
+        // else{
+        //     if(fint.GetId() == 158){
+        //         std::cout<<"123!\n";
+        //     }
+        // }
         FlowStatTag fst;
         uint64_t size = qp->m_size;
         if (!p->PeekPacketTag(fst)) {

@@ -330,6 +330,8 @@ void EcmpRouting::SetSwitchSendToDevCallback(SwitchSendToDevCallback switchSendT
     
     /** FILTER: Quickly filter intra-pod traffic */
     if (srcToRId == dstToRId) {  // do normal routing (only one path)
+        EcmpDataTag ecmpDataTag;
+        p->RemovePacketTag(ecmpDataTag);
         DoSwitchSendToDev(p, ch);
         return;
     }

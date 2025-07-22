@@ -100,6 +100,7 @@ if __name__ == "__main__":
 		inter_t = int(poisson(avg_inter_arrival))
 		new_tuple = (src, t + inter_t)
 		dst = random.randint(0, nhost-1)
+		pg  = random.randint(1, 7)
 		while (dst == src):
 			dst = random.randint(0, nhost-1)
 		if (t + inter_t > time + base_t):
@@ -108,14 +109,14 @@ if __name__ == "__main__":
 			size = int(customRand.rand())
 			if size <= 0:
 				size = 1
-			weight = 4000 + size
+			weight = 4000 + size*2
 			# if(weight<=10):
 			# 	weight = 10
 			n_flow += 1
 			deadline = int(ddCustomRand.rand()) * (size * 8  / (bandwidth / 1000000000)) + t
 			# deadline = int((random.randint(0,10)/10) * (size / bandwidth) + t)
 			# deadline = 1000000+ t
-			ofile.write("%d %d 3 %d %.9f %.9f %d\n"%(src, dst, size, t * 1e-9, deadline * 1e-9, weight))
+			ofile.write("%d %d %d %d %.9f %.9f %d\n"%(src, dst, pg ,size, t * 1e-9, deadline * 1e-9, weight))
 			heapq.heapreplace(host_list, (t + inter_t, src)) 
 	ofile.seek(0)
 	ofile.write("%d"%n_flow)

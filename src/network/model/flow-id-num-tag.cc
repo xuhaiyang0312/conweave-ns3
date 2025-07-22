@@ -40,29 +40,29 @@ namespace ns3 {
 	void
 		FlowIDNUMTag::Serialize(TagBuffer i) const
 	{
-		i.WriteU16(flow_stat);
+		i.WriteU32(flow_stat);
 		i.WriteU32(flow_size);
 	}
 
 	void
 		FlowIDNUMTag::Deserialize(TagBuffer i)
 	{
-		flow_stat = i.ReadU16();
+		flow_stat = i.ReadU32();
 		flow_size = i.ReadU32();
 	}
 
-	void FlowIDNUMTag::SetId(int32_t ttl)
+	void FlowIDNUMTag::SetId(uint32_t ttl)
 	{
 		
 		flow_stat = ttl;
 	}
 
-	int32_t FlowIDNUMTag::GetId()
+	uint32_t FlowIDNUMTag::GetId()
 	{
 		return flow_stat;
 	}
 
-	uint16_t FlowIDNUMTag::Getflowid()
+	uint32_t FlowIDNUMTag::Getflowid()
 	{
 		static uint32_t nextFlowId = 0;
 		flow_stat = nextFlowId++;

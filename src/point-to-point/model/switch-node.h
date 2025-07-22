@@ -12,7 +12,7 @@
 namespace ns3 {
 
 struct FlowPacketStampTime{
-        std::string flowKey;
+        uint32_t flow_id;
         uint32_t beginTimeStamp;
         uint32_t endTimeStamp;
         uint32_t totalPktSize;
@@ -23,98 +23,41 @@ struct FlowPacketStampTime{
 class PktTable {
     private:
         std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> flowMap;
+
+        uint32_t curTime;   
+        std::unordered_map<uint32_t,uint32_t> cacheData; //<minTime, delay>
     public:
         // 插入并自动排序
-        void insert(const FlowPacketStampTime& packet) {
-            flowMap.insert({packet.updateTime, packet});
-            if(flowMap.size()>10000){
-                // 获取指向最后一个元素的反向迭代器
-                auto rit = flowMap.rbegin();
-                // 将反向迭代器向前移动n-1位（或到rend()）
-                std::advance(rit, flowMap.size()-10000);
-
-                // 将反向迭代器转换为正向迭代器（指向待删除范围的起始位置）
-                auto eraseStart = rit.base(); // base() 返回下一个位置的正向迭代器
-                // 删除区间 [eraseStart, flowMap.end())
-                flowMap.erase(eraseStart, flowMap.end());
-            }
-        }
+        void insert(const FlowPacketStampTime& packet);
     
-        // 删除所有 updateTime < minTime 的元素
-        void removeOlderThan(uint32_t minTime) {
-            auto it = flowMap.upper_bound(minTime); // 首个 >= minTime 的位置
-            auto itt = flowMap.lower_bound(minTime); // 首个 >= minTime 的位置
-            if(it!=flowMap.begin()){
-                flowMap.erase(flowMap.begin(), it);     // 删除更小的元素
-            }
-        }
-    
-        // 打印（按 updateTime 降序）
-        double getRealBW(uint32_t minTime, uint32_t pktSize) const {
-            double totalSize = 0.0;
-            uint32_t totalInterval = 0;
-            for (const auto& [time, packet] : flowMap) {
-                // std::cout << "updateTime: " << time 
-                //           << ", FlowKey: " << packet.flowKey << "\n";
-                // if(time<minTime){
-                //     break;
-                // }
-                totalSize+=packet.totalPktSize;
-                totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
-                if(totalSize>pktSize){
-                    break;
-                }
-            }
-            double realBW = totalInterval==0?UINT32_MAX:totalSize * 8/totalInterval; //bit/ns
-            return realBW;
-        }
+        double getRealBW(uint32_t minTime, uint32_t pktSize);
 
-        // 打印（按 updateTime 降序）
-        uint32_t getLatency(uint32_t minTime, uint32_t pktSize) const {
-            uint32_t totalSize = 0;
-            uint32_t totalInterval = 0;
-            uint32_t count = 0;
-            for (const auto& [time, packet] : flowMap) {
-                // std::cout << "updateTime: " << time 
-                //           << ", FlowKey: " << packet.flowKey << "\n";
-                // if(time<minTime){
-                //     break;
-                // }
-                totalSize+=packet.totalPktSize;
-                count++;
-                totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
-                if(totalSize>pktSize){
-                    break;
-                }
-            }
-            uint32_t latency = ceil(totalInterval/count); //bit/ns
-            return latency;
-        }
+        uint32_t getLatency(uint32_t minTime, uint32_t pktNum);
 
-
-        // 删除所有 updateTime < minTime 的元素
         std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> GetFlowMap() {
             return flowMap;
         }
     };
+
     class TorTable {
         private:
             // 按 updateTime 降序存储（允许重复时间）
             std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> torTimeOrderMap;
         
             // 主键索引：flowKey → TimeMap 中的迭代器
-            std::unordered_map<std::string, FlowPacketStampTime> torKeyMap;
+            std::unordered_map<uint32_t, FlowPacketStampTime> torKeyMap;
         
+            std::unordered_map<uint32_t, double> pktSizeMap;
         public:
         void insertOrUpdate(const FlowPacketStampTime& packet) {
-            auto it = torKeyMap.find(packet.flowKey);
+            auto it = torKeyMap.find(packet.flow_id);
             
             // 若 Key 已存在：更新 endTimeStamp 并刷新时间索引
             if (it != torKeyMap.end()) {
                 auto& oldPacket = it->second;
                 // 若更新时间变化：删除旧时间节点，插入新节点
                 torTimeOrderMap.erase(oldPacket.updateTime);                // 删除旧时间节点
-
+                
                 oldPacket.endTimeStamp = packet.endTimeStamp; // 更新结束时间
                 oldPacket.updateTime = Simulator::Now().GetTimeStep();             // 更新其他字段（可选）
                 oldPacket.totalPktSize +=packet.totalPktSize;
@@ -122,35 +65,23 @@ class PktTable {
                 if (time_interval > 0) {
                     oldPacket.realBW = static_cast<double>(oldPacket.totalPktSize)*8  /time_interval; //bit/ns
                 }
-
                 torTimeOrderMap.insert({oldPacket.updateTime, oldPacket});
+
+                uint32_t index = oldPacket.totalPktSize/1000;
+                pktSizeMap[index] = time_interval==0?UINT32_MAX:oldPacket.totalPktSize * 8/time_interval;
             } 
             // 新增数据
             else {
                 auto timeIt = torTimeOrderMap.insert({packet.updateTime, packet});
-                torKeyMap[packet.flowKey] = packet; // 记录迭代器到主键索引
+                torKeyMap.insert(std::make_pair(packet.flow_id,packet));
+                // torKeyMap[packet.flowKey] = packet; // 记录迭代器到主键索引
+                // uint32_t index = findHighestBitIndex(packet.totalPktSize);
+                // pktSizeMap[index] = packet;
             }
-        }
-        // 打印（按 updateTime 降序）
-        double getRealBW(uint32_t minTime, uint32_t pktSize) const {
-            double totalSize = 0.0;
-            uint32_t totalInterval = 0;
-            for (const auto& [time, packet] : torTimeOrderMap) {
-                // std::cout << "updateTime: " << time 
-                //           << ", FlowKey: " << packet.flowKey << "\n";
-                // if(time<minTime){
-                //     break;
-                // }
-                totalSize+=packet.totalPktSize;
-                totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
-                if(time<minTime){
-                    break;
-                }
-            }
-            double realBW = totalInterval==0?UINT32_MAX:totalSize * 8/totalInterval; //bit/ns
-            return realBW;
         }
 
+        double getRealBW(uint32_t minTime, uint32_t pktSize);
+        double getHistoryBW(uint32_t minTime, uint32_t pktSize);
     };
 class SwitchNode : public Node {
     static const unsigned qCnt = 8;    // Number of queues/priorities used
@@ -215,7 +146,7 @@ class SwitchNode : public Node {
     bool SwitchReceiveFromDevice(Ptr<NetDevice> device, Ptr<Packet> packet, CustomHeader &ch);
     void SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Packet> p);
     uint64_t GetTxBytesOutDev(uint32_t outdev);
-    void UpdateTorTable(uint32_t hostNodeId, std::string flowKey, uint32_t ts, uint32_t pkt_size);
+    void UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pkt_size);
     void UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize);
     // void PrintPktTable() const;
     // void PrintTorTable() const;

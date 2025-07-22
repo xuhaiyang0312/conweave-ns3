@@ -355,11 +355,11 @@ void ScheduleFlowInputs() {
         
         // src port
         sport = portNumber[src];  // get a new port number
-        portNumber[src] = portNumber[src] + 1;
+        // portNumber[src] = portNumber[src] + 1;
 
         // dst port
         dport = dportNumber[dst];
-        dportNumber[dst] = dportNumber[dst] + 1;
+        // dportNumber[dst] = dportNumber[dst] + 1;
 
         target_len = flow_input.maxPacketCount;  // this is actually not packet-count, but bytes
 
@@ -378,7 +378,7 @@ void ScheduleFlowInputs() {
         wqe->pg = flow_input.pg;
         wqe->sport = sport;
         wqe->dport = dport;
-        wqe->weight = flow_input.weight;
+        wqe->weight = flow_input.weight * 5;
         wqeList.push_back(wqe);
         if(wqeMap.find(src) == wqeMap.end()){
             std::vector<Ptr<WQE>> wqeVector;
@@ -563,6 +563,8 @@ void qp_finish(FILE *fout, Ptr<RdmaQueuePair> q) {
     wqe->realFullCompletionTime = Simulator::Now().GetTimeStep();
     Ptr<Node> srcNode = n.Get(wqe->src);
     Ptr<ScheduleRDMA> scheduleRDMA = srcNode->GetObject<ScheduleRDMA>();
+    wqe->targetPath->decreaseLoad();
+    wqe->state = 5;
     // scheduleRDMA->C++;
     scheduleRDMA->CIncrement(1);
     cout<<Simulator::Now()<<" WQE "<<wqe->id <<" finished\n";
@@ -601,6 +603,7 @@ void qp_startTransmit(Ptr<RdmaQueuePair> q) {
 
 void qp_semiComplete(uint32_t flow_id) {
     Ptr<WQE> wqe = wqeIdMap[flow_id];
+    // assert(wqe->state !=5);
     wqe->realSemiCompletionTime = Simulator::Now().GetTimeStep();
     // cout<<"WQE "<<wqe->id<<" realSemiCompletionTime updation : "<< wqe->realSemiCompletionTime<<"\n";
 }
@@ -885,7 +888,7 @@ void ScheduleSimulator(Ptr<ScheduleRDMA> scheduleRDMA) {
     }
     if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
         // Simulator::Schedule(MicroSeconds(timeCost * 1000000), &ScheduleSimulator,scheduleRDMA);
-        Simulator::Schedule(MicroSeconds(10), &ScheduleSimulator,scheduleRDMA);
+        Simulator::Schedule(MicroSeconds(5), &ScheduleSimulator,scheduleRDMA);
     }
 }
 
@@ -2169,7 +2172,15 @@ int main (int argc, char *argv[])
                             }
                         }
                     }
+                    assert(pathId < 10000);
                 }
+                //新增直连路径swSrc-swSrc, pathId = swSrcId
+                assert(swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable.find(swSrcId) == swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable.end());
+                uint8_t path_ports_self[4] = {(uint8_t)(swSrcId), 0, 0, 0};
+                uint32_t pathId_self = *((uint32_t *)path_ports_self);
+                pathHopMap[pathId_self] = 0;
+                swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swSrcId]
+                .insert(pathId_self);
             }
         }
     }
@@ -2247,8 +2258,8 @@ int main (int argc, char *argv[])
   
   for (uint32_t i = 0; i < node_num; i++) {
     if (n.Get(i)->GetNodeType() == 0) {
-        portNumber[i] = 10000;  // each host use port number from 10000
-        dportNumber[i] = 1000;
+        portNumber[i] = 30000;  // each host use port number from 10000
+        dportNumber[i] = 10000;
     }
   }
 
@@ -2260,7 +2271,7 @@ int main (int argc, char *argv[])
   }
 
   //调度算法
-  uint32_t Capacity = 50, roundMax = 22;
+  uint32_t Capacity = 50, roundMax = 15;
   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(0.2,log(19));
   std::vector<Ptr<NetworkPath>> pathList;
     Ptr<NetworkMonitor> network = CreateObject<NetworkMonitor>();
@@ -2268,9 +2279,9 @@ int main (int argc, char *argv[])
     // std::vector<Ptr<NetworkPath>> pathList;
     for(auto srcTor : torSwitchNodes){
         for(auto dstTor : torSwitchNodes){
-            if(srcTor==dstTor){
-                continue;
-            }
+            // if(srcTor==dstTor){
+            //     continue;
+            // }
             std::map<uint32_t, std::set<uint32_t> > RoutingTable = srcTor->m_mmu->m_ecmpRouting.m_ecmpRoutingTable;
             std::set<uint32_t> pathIds= RoutingTable[dstTor->GetId()];
 
@@ -2349,7 +2360,7 @@ int main (int argc, char *argv[])
             scheduleRDMA->nodeMap = nodeMap;
             server->AggregateObject(scheduleRDMA);
             // rdmaHw->scheduleRDMA = scheduleRDMA;
-            if(scheduleRDMA->WQEs.size()>0){
+            if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
                 Simulator::Schedule(Seconds(2 + i * 0.0000015), &ScheduleSimulator,scheduleRDMA);
             }
         }  
@@ -2426,9 +2437,13 @@ int main (int argc, char *argv[])
     /*----- we don't need below. Just we can enforce to close this simulation. -----*/
     /*-----------------------------------------------------------------------------*/
     for (uint32_t i = 0; i < node_num; i++) {
-        if (n.Get(i)->GetNodeType() == 0) continue;
-        Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(n.Get(i));
-        std::cerr<<"node "<<sw->GetId();
+        if (n.Get(i)->GetNodeType() == 1) continue;
+        Ptr<Node> node = n.Get(i);
+        Ptr<ScheduleRDMA> scheduleRDMA = node->GetObject<ScheduleRDMA>();
+        std::cerr<<"node "<<i<<" WQE : unarrived = "<<scheduleRDMA->WQEs.size()
+        <<" arrived = "<< scheduleRDMA->arrivedWQEs.size()<< " scheduled = "<<scheduleRDMA->finishedWQEs.size()<<"\n";
+        // Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(n.Get(i));
+        // std::cerr<<"node "<<sw->GetId();
         // sw->PrintTorTable();
         // sw->PrintPktTable();
     }

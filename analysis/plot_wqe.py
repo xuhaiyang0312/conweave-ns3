@@ -11,17 +11,27 @@ size_ranges = {
     "0-100000000": []
 }
 
-with open('/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/123/123_wqe_out2 copy.txt', 'r') as f:  # 替换为实际文件名
+with open('/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/123/123_wqe_out2.txt', 'r') as f:  # 替换为实际文件名
     next(f)  # 跳过标题行
     count=0
     for line in f:
         data = line.split()
         # print(data)
+        count = count+1
+        if count<200:
+            continue
         if len(data) < 14:  # 确保数据完整
             continue
         size = int(data[1])
         accuracy = float(data[13])  # accuracy是最后一列
-        
+
+        # completionTime = int(data[8])
+        # realSemiCompletionTime = int(data[10])
+        # realFullCompletionTime = int(data[11])
+        # if realSemiCompletionTime <2000000000:
+        #     print("realSemiCompletionTime = ",realSemiCompletionTime)
+        #     temp = realFullCompletionTime - 4020
+        #     accuracy = abs(temp - completionTime)/temp
         if 0 <= size < 1000:
             size_ranges["0-1000"].append(accuracy)
         elif 1000 <= size < 10000:
@@ -34,7 +44,7 @@ with open('/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/123/123_wqe_
             size_ranges["1000000-10000000"].append(accuracy)
         if 0 <= size < 100000000:
             size_ranges["0-100000000"].append(accuracy)
-        count = count+1
+        
 # 2. 计算各分段的平均值
 averages = {}
 for key, values in size_ranges.items():

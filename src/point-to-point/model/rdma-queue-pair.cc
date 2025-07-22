@@ -91,7 +91,7 @@ void RdmaQueuePair::SetBaseRtt(uint64_t baseRtt) { m_baseRtt = baseRtt; }
 
 void RdmaQueuePair::SetVarWin(bool v) { m_var_win = v; }
 
-void RdmaQueuePair::SetFlowId(int32_t v) {
+void RdmaQueuePair::SetFlowId(uint32_t v) {
     m_flow_id = v;
     irn.m_sack.socketId = v;
 }

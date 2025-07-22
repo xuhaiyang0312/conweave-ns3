@@ -39,6 +39,7 @@ public:
     Ptr<Node> node;
     std::unordered_map<std::uint32_t, Ptr<Node>> nodeMap;
     uint32_t curRound;
+    uint32_t schedulePolicy; //0: Round-by-Round 1: FCFS 2. EDF (Earliest Deadline First)
     bool Cflag;
     // 构造函数
     ScheduleRDMA();

@@ -13,3 +13,6 @@ analysis/figures/*.pdf
 .vscode
 __pycache__
 
+size_accuracy_plot.png
+analysis/test
+mix/.history
