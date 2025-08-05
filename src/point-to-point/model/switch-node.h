@@ -17,7 +17,9 @@ struct FlowPacketStampTime{
         uint32_t endTimeStamp;
         uint32_t totalPktSize;
         double realBW;
+        uint32_t queueLen;
         uint32_t updateTime;
+        uint32_t latency;
 };
 
 class PktTable {
@@ -26,6 +28,13 @@ class PktTable {
 
         uint32_t curTime;   
         std::unordered_map<uint32_t,uint32_t> cacheData; //<minTime, delay>
+        uint32_t ave_latency = 0;
+        uint32_t count_latency = 0;
+        
+        double ave_tp;
+        uint32_t begin_tp;
+        uint32_t end_tp;
+        uint64_t totalPktSize;
     public:
         // 插入并自动排序
         void insert(const FlowPacketStampTime& packet);
@@ -34,6 +43,9 @@ class PktTable {
 
         uint32_t getLatency(uint32_t minTime, uint32_t pktNum);
 
+        void updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t totalPktSize, uint32_t linkRate);
+        uint32_t getAveLatency();
+        double getAveTP();
         std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> GetFlowMap() {
             return flowMap;
         }
@@ -48,6 +60,11 @@ class PktTable {
             std::unordered_map<uint32_t, FlowPacketStampTime> torKeyMap;
         
             std::unordered_map<uint32_t, double> pktSizeMap;
+
+            //totalBytes in this ingress queue
+            uint32_t queueLen;
+            //该host对对应的indev
+            uint32_t inDev;
         public:
         void insertOrUpdate(const FlowPacketStampTime& packet) {
             auto it = torKeyMap.find(packet.flow_id);
@@ -82,6 +99,20 @@ class PktTable {
 
         double getRealBW(uint32_t minTime, uint32_t pktSize);
         double getHistoryBW(uint32_t minTime, uint32_t pktSize);
+        
+        uint32_t getQueueLen(){
+            return queueLen;
+        }
+        uint32_t getInDev(){
+            return inDev;
+        }
+        
+        void setQueueLen(uint32_t len){
+             queueLen = len;
+        }
+        void setInDev(uint32_t indev){
+             inDev = indev;
+        }
     };
 class SwitchNode : public Node {
     static const unsigned qCnt = 8;    // Number of queues/priorities used
@@ -146,13 +177,16 @@ class SwitchNode : public Node {
     bool SwitchReceiveFromDevice(Ptr<NetDevice> device, Ptr<Packet> packet, CustomHeader &ch);
     void SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Packet> p);
     uint64_t GetTxBytesOutDev(uint32_t outdev);
-    void UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pkt_size);
-    void UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize);
+    void UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pkt_size, uint32_t queueLen, uint32_t inDev);
+    void UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen);
     // void PrintPktTable() const;
     // void PrintTorTable() const;
     double GetTorRate(uint32_t hostId, uint32_t pktSize);
+    uint32_t GetTorDelay(uint32_t hostId, uint32_t pktSize);
     double GetPktRate(uint32_t pktTypeId, uint32_t pktSize);
     uint32_t GetPktDelay(uint32_t pktTypeId, uint32_t pktSize);
+    uint32_t GetAvePktDelay(uint32_t pktTypeId);
+    double GetAvePktTp(uint32_t pktTypeId);
 };
 
 } /* namespace ns3 */

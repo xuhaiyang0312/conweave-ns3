@@ -19,10 +19,12 @@ public:
     // 构造函数
     UtilityFunction();
     UtilityFunction(double k_value, double ln_value);
+    UtilityFunction(double k_value);
     // 打印路径信息
     void print() const;
 
     double compute(uint32_t weight, uint32_t deadLine, uint32_t completionTime);
+    double compute(uint32_t size, uint32_t carryTime);
 };
 }
 

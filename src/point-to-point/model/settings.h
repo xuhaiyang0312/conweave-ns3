@@ -125,6 +125,10 @@ class Settings {
     //     "dcqcn": 1, "hpcc": 3, "timely": 7, "dctcp": 8,"pcn": 2,
     static uint32_t cc_mode;
 
+    /* schedule policy */
+    //     "Round-by-Round": 0, "FCFS": 1
+    static uint32_t schedule_mode;
+    
     // for common setting
     static uint32_t packet_payload;
 

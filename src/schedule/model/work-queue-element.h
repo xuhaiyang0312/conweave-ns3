@@ -17,6 +17,8 @@ public:
     uint32_t id;
     uint32_t size;
     uint32_t arrivalTime; 
+    //上一次调度的时刻
+    uint32_t lastScheduleTime;
     uint32_t deadLine;
     uint32_t weight;
     uint32_t src;

@@ -68,72 +68,72 @@ struct Instance : public Object{
 };
 
   // 结果结构体，包含所有初始化后的数据
-struct Result {
-    std::vector<Ptr<WQE>> WQEs;
-    std::vector<Ptr<NetworkPath>> paths;
-    Ptr<NetworkMonitor> networkMonitor;
-    std::vector<Ptr<Instance>> instances;
-} result;
+// struct Result {
+//     std::vector<Ptr<WQE>> WQEs;
+//     std::vector<Ptr<NetworkPath>> paths;
+//     Ptr<NetworkMonitor> networkMonitor;
+//     std::vector<Ptr<Instance>> instances;
+// } result;
 
-// 初始化函数
-Result initData() {
+// // 初始化函数
+// Result initData() {
 
 
-  // 1. 初始化5个WQE结构体
-  for (int i = 0; i < 5; i++) {
-    Ptr<WQE> wqe = CreateObject<WQE>();
-      wqe->id = i;
-      wqe->size = 512 * 1024;
-      wqe->arrivalTime = i * 100;
-      wqe->deadLine = i * 200 + 500;
-      wqe->weight = i + 500 ;
-      wqe->src = i;
-      wqe->dst = 10;
-      result.WQEs.push_back(wqe);
-  }
+//   // 1. 初始化5个WQE结构体
+//   for (int i = 0; i < 5; i++) {
+//     Ptr<WQE> wqe = CreateObject<WQE>();
+//       wqe->id = i;
+//       wqe->size = 512 * 1024;
+//       wqe->arrivalTime = i * 100;
+//       wqe->deadLine = i * 200 + 500;
+//       wqe->weight = i + 500 ;
+//       wqe->src = i;
+//       wqe->dst = 10;
+//       result.WQEs.push_back(wqe);
+//   }
 
-    // 2. 初始化5个NetworkPath结构体
-    for (int i = 0; i < 11; i++) {
-      Ptr<NetworkPath> path = CreateObject<NetworkPath>();
-      path->id = i;
-      path->src = i ;
-      path->dst = 10;
-      path->velocity = 1024 *1024;
+//     // 2. 初始化5个NetworkPath结构体
+//     for (int i = 0; i < 11; i++) {
+//       Ptr<NetworkPath> path = CreateObject<NetworkPath>();
+//       path->id = i;
+//       path->src = i ;
+//       path->dst = 10;
+//       path->velocity = 1024 *1024;
       
-      // 添加3-5个历史记录
-      for (int j = 0; j < 3 + (i % 3); j++) {
-          path->vHistory.push_back(j * 10 + i);
-      }
-      result.paths.push_back(path);
-    }
+//       // 添加3-5个历史记录
+//       for (int j = 0; j < 3 + (i % 3); j++) {
+//           path->vHistory.push_back(j * 10 + i);
+//       }
+//       result.paths.push_back(path);
+//     }
 
 
-  // 3. 初始化Network结构体
-  result.networkMonitor = CreateObject<NetworkMonitor>();
-  // 网络包含所有路径
-  for (const auto& path : result.paths) {
-    result.networkMonitor->pathList.push_back(path);
-  }
-  result.networkMonitor->pathNum = result.paths.size();
-  result.networkMonitor->convertToMap();
+//   // 3. 初始化Network结构体
+//   result.networkMonitor = CreateObject<NetworkMonitor>();
+//   // 网络包含所有路径
+//   for (const auto& path : result.paths) {
+//     result.networkMonitor->pathList.push_back(path);
+//   }
+//   result.networkMonitor->pathNum = result.paths.size();
+//   result.networkMonitor->convertToMap();
 
 
   
-  // // 4. 初始化5个Instance结构体
-  // for (int i = 0; i < 5; i++) {
-  //   Ptr<Instance> inst = CreateObject<Instance>();
-  //     inst->roundMax = 1000 + i * 200;
+//   // // 4. 初始化5个Instance结构体
+//   // for (int i = 0; i < 5; i++) {
+//   //   Ptr<Instance> inst = CreateObject<Instance>();
+//   //     inst->roundMax = 1000 + i * 200;
       
-  //     // 每个实例包含2-4个WQE
-  //     for (int j = 0; j < 2 + (i % 3); j++) {
-  //         uint32_t index = (i + j) % result.WQEs.size();
-  //         inst->WQEList.push_back(result.WQEs[index]);
-  //     }
-  //     result.instances.push_back(inst);
-  // }
+//   //     // 每个实例包含2-4个WQE
+//   //     for (int j = 0; j < 2 + (i % 3); j++) {
+//   //         uint32_t index = (i + j) % result.WQEs.size();
+//   //         inst->WQEList.push_back(result.WQEs[index]);
+//   //     }
+//   //     result.instances.push_back(inst);
+//   // }
 
-  return result;
-}
+//   return result;
+// }
 
 // ===================== 遍历输出函数 =====================
 
@@ -196,6 +196,7 @@ bool conweave_pathAwareRerouting = true;
 /*------------------------ simulation variables -----------------------------*/
 uint64_t one_hop_delay = 1000;  // nanoseconds
 uint32_t cc_mode = 1;           // mode for congestion control, 1: DCQCN, 2: PCN
+uint32_t schedule_mode = 0;     // mode for schedule policy, 0: Round-by-Round, 1: FCFS
 bool enable_qcn = true, enable_pfc = true, use_dynamic_pfc_threshold = true;
 uint32_t packet_payload_size = 1000, l2_chunk_size = 0, l2_ack_interval = 0;
 double pause_time = 5;  // PFC pause, microseconds
@@ -221,6 +222,7 @@ FILE *voq_detail_output = NULL;
 FILE *uplink_output = NULL;
 FILE *conn_output = NULL;
 FILE *wqe_output = NULL;
+FILE *schedule_output = NULL;
 
 std::string data_rate, link_delay, topology_file, flow_file;
 std::string flow_input_file = "flow.txt";
@@ -234,6 +236,7 @@ std::string uplink_mon_file = "uplink.txt";
 std::string conn_mon_file = "conn.txt";
 std::string est_error_output_file = "est_error.txt";
 std::string wqe_output_file = "wqe_output.txt";
+std::string schedule_output_file = "schedule_output.txt";
 
 // CC params
 double alpha_resume_interval = 55, rp_timer = 300, ewma_gain = 1 / 16;
@@ -323,6 +326,7 @@ std::unordered_map<uint32_t, Ptr<WQE>> wqeIdMap; //wqeId --  WQEList
 std::unordered_map<uint32_t, Ptr<Node>> nodeMap; //wqeId --  WQEList
 std::map<uint32_t,uint32_t> pathHopMap;
 std::set<Ptr<SwitchNode>> torSwitchNodes; // TOR SWITCH 集合
+std::unordered_map<std::string, std::string> pathRouteMap; //pathId --  route
 /**
  * Read flow input from file "flowf"
  */
@@ -370,6 +374,7 @@ void ScheduleFlowInputs() {
 
         Ptr<WQE> wqe = CreateObject<WQE>();
         wqe->arrivalTime = flow_input.start_time* (uint64_t)1000000000;
+        wqe->lastScheduleTime = wqe->arrivalTime;
         wqe->deadLine = flow_input.deadline* (uint64_t)1000000000;
         wqe->src = flow_input.src;
         wqe->dst = flow_input.dst;
@@ -500,6 +505,11 @@ void ScheduleFlowInputs() {
  * @brief PFC event logging
  */
 void get_pfc(FILE *fout, Ptr<QbbNetDevice> dev, uint32_t type) {
+    uint32_t nodeId = dev->GetNode()->GetId();
+    Ptr<Node> node = nodeMap[nodeId];
+    if(node->GetNodeType() == 0){
+        
+    }
   // time, nodeID, nodeType, Interface's Idx, 0:resume, 1:pause
   fprintf(fout, "%lu %u %u %u %u\n", Simulator::Now().GetTimeStep(), dev->GetNode()->GetId(),
           dev->GetNode()->GetNodeType(), dev->GetIfIndex(), type);
@@ -556,19 +566,29 @@ void qp_finish(FILE *fout, Ptr<RdmaQueuePair> q) {
   Ptr<Node> dstNode = n.Get(did);
   Ptr<RdmaDriver> rdma = dstNode->GetObject<RdmaDriver>();
   rdma->m_rdma->DeleteRxQp(q->sip.Get(), q->sport, q->dport, q->m_pg);
-
+//   if(q->nextQPNum == 0){
+//     rdma->m_rdma->DeleteRxQp(q->sip.Get(), q->sport, q->dport, q->m_pg);
+//   }
+    Ptr<Node> srcNode = n.Get(sid);
+    // Ptr<RdmaDriver> srcRdma = srcNode->GetObject<RdmaDriver>();
+    // srcRdma->m_rdma->Switch2NextQP(q);
     // 更新WQE的状态
     uint32_t wqeId = q->m_flow_id;
     Ptr<WQE> wqe = wqeIdMap[wqeId];
     wqe->realFullCompletionTime = Simulator::Now().GetTimeStep();
-    Ptr<Node> srcNode = n.Get(wqe->src);
     Ptr<ScheduleRDMA> scheduleRDMA = srcNode->GetObject<ScheduleRDMA>();
-    wqe->targetPath->decreaseLoad();
+    uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+    uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+    std::string idleKey = wqe->targetPath->getIdleKey(wqe->src,dstTorId,wqe->targetPath->id);
+    wqe->targetPath->decreaseLoad(idleKey);
+    scheduleRDMA->updateIdleTime(wqe);
     wqe->state = 5;
     // scheduleRDMA->C++;
     scheduleRDMA->CIncrement(1);
     cout<<Simulator::Now()<<" WQE "<<wqe->id <<" finished\n";
-    double obj = scheduleRDMA->uf->compute(wqe->weight,wqe->deadLine,wqe->realSemiCompletionTime);
+    // double obj = scheduleRDMA->uf->compute(wqe->weight,wqe->deadLine,wqe->realSemiCompletionTime);
+    // double obj = scheduleRDMA->uf->compute(wqe->size,wqe->realSemiCompletionTime - wqe->lastScheduleTime);
+    double obj = scheduleRDMA->uf->compute(wqe->size,wqe->realSemiCompletionTime - wqe->arrivalTime);
 
   // fprintf(fout, "%lu QP complete\n", Simulator::Now().GetTimeStep());
   fprintf(fout, "%u %u %u %u %lu %lu %lu %lu\n", Settings::ip_to_node_id(q->sip),
@@ -674,8 +694,25 @@ void CalculateRoutes(NodeContainer &n) {
   }
 }
 
+std::string getPahtRouteKey (uint32_t srcTorId, uint32_t dstTorId, uint32_t pathId){
+    return std::to_string(srcTorId)+","+std::to_string(dstTorId)+","+std::to_string(pathId);
+}
+
 void WQEStartSimulation(Ptr<WQE> wqe){
     assert(Simulator::Now().GetTimeStep() == wqe->startTime);
+    uint32_t srcAddress = serverAddress[wqe->src].Get();
+    uint32_t srcTorId = Settings::hostIp2SwitchId[srcAddress];
+    uint32_t dstAddress = serverAddress[wqe->dst].Get();
+    uint32_t dstTorId = Settings::hostIp2SwitchId[dstAddress];
+    std::string pathRouteKey = getPahtRouteKey(srcTorId,dstTorId,wqe->targetPath->id);
+    std::cout<<Simulator::Now().GetTimeStep()<<" : "<< wqe->id<<" : "<<wqe->src <<" -> "<< pathRouteMap[pathRouteKey] <<" -> "<< wqe->dst <<" start scheduling\n";
+    // ((uint8_t *)&path)[hopCount]
+    std::string str = pathRouteMap[pathRouteKey];
+    const char* p = str.data();
+    fprintf(schedule_output, "%lu,%u,(%u:%u->%s->%u),%u,%u\n", Simulator::Now().GetTimeStep(),wqe->id,wqe->targetPath->id, wqe->src,p,wqe->dst,wqe->size ,wqe->targetPath->id);
+    // fprintf(schedule_output, p);
+    // fprintf(schedule_output, "->%u),%u,%u\n", wqe->dst,wqe->size ,wqe->targetPath->id);
+    
     uint32_t src = wqe->src;
     uint32_t dst = wqe->dst;
     uint32_t pg = wqe->pg;
@@ -881,14 +918,13 @@ void ScheduleSimulator(Ptr<ScheduleRDMA> scheduleRDMA) {
         }
         Simulator::Schedule( startTime, &WQEStartSimulation,wqe);
     }
-    
+    double timeCost = (double)(endt - begint) / CLOCKS_PER_SEC;
     if(finishedWQEs.size()>0){
-        double timeCost = (double)(endt - begint) / CLOCKS_PER_SEC;
-        std::cout << Simulator::Now() <<": node "<<scheduleRDMA->node->GetId()<<" WQE num: " <<finishedWQEs.size()<<" ScheduleRDMA time cost: " << timeCost << "\n";
+        // std::cout << Simulator::Now() <<": node "<<scheduleRDMA->node->GetId()<<" WQE num: " <<finishedWQEs.size()<<" ScheduleRDMA time cost: " << timeCost << "\n";
     }
     if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
         // Simulator::Schedule(MicroSeconds(timeCost * 1000000), &ScheduleSimulator,scheduleRDMA);
-        Simulator::Schedule(MicroSeconds(5), &ScheduleSimulator,scheduleRDMA);
+        Simulator::Schedule(MicroSeconds(1), &ScheduleSimulator,scheduleRDMA);
     }
 }
 
@@ -1427,7 +1463,10 @@ int main (int argc, char *argv[])
               std::cerr << "ERROR_RATE_PER_LINK\t\t" << error_rate_per_link << "\n";
           } else if (key.compare("CC_MODE") == 0) {
               conf >> cc_mode;
-              std::cerr << "CC_MODE\t\t" << cc_mode << '\n';
+              std::cerr << "CC_MODE\t\t" << cc_mode << '\n';          
+          } else if (key.compare("SCHEDULE_MODE") == 0) {
+              conf >> schedule_mode;
+              std::cerr << "SCHEDULE_MODE\t\t" << schedule_mode << '\n';
           } else if (key.compare("W_MIN") == 0) {
               conf >> w_min;
               std::cerr << "W_MAX\t\t" << w_min << '\n';
@@ -1448,6 +1487,9 @@ int main (int argc, char *argv[])
           }else if (key.compare("WQE_OUTPUT_FILE") == 0) {
             conf >> wqe_output_file;
             std::cerr << "WQE_OUTPUT_FILE\t\t" << wqe_output_file << '\n';
+          }else if (key.compare("SCHEDULE_OUTPUT_FILE") == 0) {
+            conf >> schedule_output_file;
+            std::cerr << "SCHEDULE_OUTPUT_FILE\t\t" << schedule_output_file << '\n';
           }
            else if (key.compare("HAS_WIN") == 0) {
               conf >> has_win;
@@ -1646,6 +1688,7 @@ int main (int argc, char *argv[])
   Settings::switch_num = switch_num;
   Settings::lb_mode = lb_mode;
   Settings::cc_mode = cc_mode;
+  Settings::schedule_mode = schedule_mode;
   Settings::packet_payload = packet_payload_size;
   // Settings::MTU = packet_payload_size + 48;  // for simplicity
   /*------------------------------------*/
@@ -2038,7 +2081,7 @@ int main (int argc, char *argv[])
                     Ptr<Node> dst = j->first;  // dst
                     uint32_t dstIP = Settings::hostId2IpMap[dst->GetId()];
                     uint32_t swDstId = Settings::hostIp2SwitchId[dstIP];  // Rx(dst)ToR
-
+                    
                     if (swSrcId == swDstId) {
                         continue;  // if in the same pod, then skip
                     }
@@ -2068,6 +2111,17 @@ int main (int argc, char *argv[])
                             path_ports[1] = (uint8_t)outPort2;
                             pathId = *((uint32_t *)path_ports);
                             pathHopMap[pathId] = 2;
+                            assert(pathId < 10000);
+                            // std::cout<<"pathId = "<<pathId<<"\n";
+                            // std::cout<<std::to_string(swSrcId)+","+std::to_string(nexts1[0]->GetId())
+                            // +","+std::to_string(nexts2[0]->GetId())+","+std::to_string(path_ports[0])
+                            // +","+std::to_string(path_ports[1])<<"\n";
+                            //存储路径
+                            // assert(pathRouteMap.find(pathId)== pathRouteMap.end());
+                            std::string pathRouteKey = getPahtRouteKey(swSrcId,swDstId,pathId);
+                            pathRouteMap[pathRouteKey] = std::to_string(swSrcId)+",("+std::to_string(path_ports[0])
+                                                +"),"+std::to_string(next1->GetId())+",("+std::to_string(path_ports[1])
+                                                +"),"+std::to_string(nexts2[0]->GetId());
                             if (lb_mode == 0) {
                                 swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                     .insert(pathId);
@@ -2103,6 +2157,12 @@ int main (int argc, char *argv[])
                                 path_ports[2] = (uint8_t)outPort3;
                                 pathId = *((uint32_t *)path_ports);
                                 pathHopMap[pathId] = 3;
+                                assert(pathId < 10000);
+                                //存储路径
+                                std::string pathRouteKey = getPahtRouteKey(swSrcId,swDstId,pathId);
+                                pathRouteMap[pathRouteKey] = std::to_string(swSrcId)+","+std::to_string(next1->GetId())
+                                                        +","+std::to_string(next2->GetId())+
+                                                        ","+std::to_string(nexts3[0]->GetId());
                                 if (lb_mode == 0) {
                                     swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                         .insert(pathId);
@@ -2143,6 +2203,13 @@ int main (int argc, char *argv[])
                                     path_ports[3] = (uint8_t)outPort4;
                                     pathHopMap[pathId] = 4;
                                     pathId = *((uint32_t *)path_ports);
+                                    //存储路径
+                                    assert(pathId < 10000);
+                                    std::string pathRouteKey = getPahtRouteKey(swSrcId,swDstId,pathId);
+                                    pathRouteMap[pathRouteKey] = std::to_string(swSrcId)+","+std::to_string(next1->GetId())
+                                                        +","+std::to_string(next2->GetId())+
+                                                        ","+std::to_string(next3->GetId());
+                                                        +","+std::to_string(nexts4[0]->GetId());
                                     if (lb_mode == 0) {
                                         swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                             .insert(pathId);
@@ -2172,7 +2239,7 @@ int main (int argc, char *argv[])
                             }
                         }
                     }
-                    assert(pathId < 10000);
+                    
                 }
                 //新增直连路径swSrc-swSrc, pathId = swSrcId
                 assert(swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable.find(swSrcId) == swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable.end());
@@ -2181,10 +2248,16 @@ int main (int argc, char *argv[])
                 pathHopMap[pathId_self] = 0;
                 swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swSrcId]
                 .insert(pathId_self);
+                std::string pathRouteKey = getPahtRouteKey(swSrcId,swSrcId,pathId_self);
+                pathRouteMap[pathRouteKey] = std::to_string(swSrcId);
             }
         }
     }
 
+    for(auto pair: pathRouteMap){
+        std::cout<<"pathRouteMap : \n";
+        std::cout<<pair.first<<" : "<< pair.second<<"\n";
+    }
     // m_outPort2BitRateMap - only for Conga
     for (auto i = nextHop.begin(); i != nextHop.end(); i++) {  // every node
         if (i->first->GetNodeType() == 1) {                    // switch
@@ -2271,8 +2344,10 @@ int main (int argc, char *argv[])
   }
 
   //调度算法
-  uint32_t Capacity = 50, roundMax = 15;
-  Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(0.2,log(19));
+  uint32_t Capacity = 500, roundMax = 30;
+  schedule_output = fopen(schedule_output_file.c_str(), "w");  
+//   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(0.2,log(19));
+  Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(-0.1);
   std::vector<Ptr<NetworkPath>> pathList;
     Ptr<NetworkMonitor> network = CreateObject<NetworkMonitor>();
     //更新路径信息
@@ -2293,6 +2368,8 @@ int main (int argc, char *argv[])
                 networkPath->dst = dstTor->GetId();
                 networkPath->hopNum = pathHopMap[pathId];
                 networkPath->delay = one_hop_delay;
+                std::string pathRouteKey = getPahtRouteKey(srcTor->GetId(),dstTor->GetId(),pathId);
+                networkPath->route = pathRouteMap[pathRouteKey];
                 // networkPath->velocity = finalBW;
                 pathList.push_back(networkPath);
             }
@@ -2351,17 +2428,18 @@ int main (int argc, char *argv[])
 
     for (uint32_t i = 0; i < Settings::node_num; i++) {
         if (n.Get(i)->GetNodeType() == 0) {  // is server
-            Ptr<ScheduleRDMA> scheduleRDMA = CreateObject<ScheduleRDMA>(); 
+            Ptr<ScheduleRDMA> scheduleRDMA = CreateObject<ScheduleRDMA>();
             scheduleRDMA->Init(wqeMap[i],network,uf,roundMax,Capacity);
             Ptr<Node> server = n.Get(i);
             Ptr<RdmaDriver> rdmaDriver = server->GetObject<RdmaDriver>();
             Ptr<RdmaHw> rdmaHw = rdmaDriver->m_rdma;
             scheduleRDMA->node = server;
             scheduleRDMA->nodeMap = nodeMap;
+            scheduleRDMA->schedulePolicy = schedule_mode;
             server->AggregateObject(scheduleRDMA);
             // rdmaHw->scheduleRDMA = scheduleRDMA;
             if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
-                Simulator::Schedule(Seconds(2 + i * 0.0000015), &ScheduleSimulator,scheduleRDMA);
+                Simulator::Schedule(Seconds(2 + (i) * 0.00000001), &ScheduleSimulator,scheduleRDMA);
             }
         }  
     }

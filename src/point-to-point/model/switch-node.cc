@@ -191,7 +191,7 @@ void SwitchNode::CheckAndSendResume(uint32_t inDev, uint32_t qIndex) {
     }
 }
 
-void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pktSize) {
+void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pktSize, uint32_t queueLen, uint32_t inDev) {
     FlowPacketStampTime flowPacketStampTime;
     flowPacketStampTime.flow_id = flow_id;
     flowPacketStampTime.totalPktSize = pktSize;
@@ -203,6 +203,8 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t 
         flowPacketStampTime.endTimeStamp = ts;
         flowPacketStampTime.realBW = UINT32_MAX;
         TorTable.insertOrUpdate(flowPacketStampTime);
+        TorTable.setQueueLen(queueLen);
+        TorTable.setInDev(inDev);
         m_torTable.insert(std::make_pair(hostNodeId, TorTable));
     }else{
         // 外层存在 hostNodeId：直接操作内层 map 的引用
@@ -211,6 +213,7 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t 
         flowPacketStampTime.endTimeStamp = ts;
         flowPacketStampTime.realBW = UINT32_MAX;
         torTable.insertOrUpdate(flowPacketStampTime);
+        torTable.setQueueLen(queueLen);
     }
 
     // FlowPacketStampTime flowPacketStampTime;
@@ -250,12 +253,13 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t 
     // }
 }
 
-void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize) {
+void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen){
     FlowPacketStampTime flowPacketStampTime;
     flowPacketStampTime.flow_id = pktType;
     flowPacketStampTime.totalPktSize = pktSize;
     flowPacketStampTime.beginTimeStamp = enqueueTime;
     flowPacketStampTime.endTimeStamp = dequeueTime;
+    flowPacketStampTime.queueLen = queueLen ;
     // if(this->m_id == 133){
         // std::cout<<"123\n";
     // }
@@ -268,6 +272,9 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
     }
     flowPacketStampTime.updateTime = Simulator::Now().GetNanoSeconds();
     auto it = m_pktTable.find(pktType);
+    // Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(m_devices[pktType]);
+    // uint32_t linkRate = dev->GetDataRate().GetBitRate()/ 1000000000;
+    uint32_t linkRate = 100;
     if( it == m_pktTable.end()){
         // std::vector<FlowPacketStampTime> vec ;
         // vec.push_back(flowPacketStampTime);
@@ -275,15 +282,43 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
         PktTable pktTable ;
         pktTable.insert(flowPacketStampTime);
         m_pktTable.insert(std::make_pair(pktType, pktTable));
+        if(pktType!=0){
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate);
+        }
     }else{
         // 外层存在 pktType：直接操作内层 map 的引用
         // auto& vec = it->second; // 使用引用避免拷贝-
         // vec.push_back(flowPacketStampTime);
         auto& pktTable = it->second; // 使用引用避免拷贝-
         pktTable.insert(flowPacketStampTime);
+        if(pktType!=0){
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate);
+        }
+
     }
+    
 }
 
+void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t linkRate){
+    if(count_latency == 0){
+        ave_tp = linkRate;
+        begin_tp = dequeueTime;
+        end_tp = dequeueTime;
+        totalPktSize  = pktSize;
+        ave_latency = dequeueTime - enqueueTime;
+    }else{
+        // ave_tp = (ave_tp * ((end_tp - begin_tp)/(dequeueTime - begin_tp)) + pktSize * 8.0/(dequeueTime - begin_tp));
+        totalPktSize +=pktSize;
+        // ave_tp = 0.9 * ave_tp + 0.1 * (dequeueTime == end_tp? linkRate : pktSize*8/double(dequeueTime - end_tp));
+        // ave_latency = ceil(0.9 * ave_latency *(1.0-1.0/(count_latency+1.0)) 
+                            // + 0.1 * (dequeueTime - enqueueTime) /(count_latency+1.0) );
+        ave_latency = ceil(0.9 * ave_latency + 0.1 * (dequeueTime - enqueueTime)  );
+        // ave_latency = ceil(ave_latency * (1.0-1.0/(count_latency+1.0)) + double(dequeueTime - enqueueTime)/(count_latency+1));
+    }
+    count_latency++;
+    end_tp = dequeueTime;
+    count_latency ++;
+}
 // 打印 m_torTable 的内容
 // void SwitchNode::PrintTorTable() const {
 //     std::cerr<<"===== ToR Table Content =====\n";
@@ -461,6 +496,19 @@ double SwitchNode::GetTorRate(uint32_t hostId, uint32_t pktSize)
     // }
 }
 
+uint32_t SwitchNode::GetTorDelay(uint32_t hostId, uint32_t pktSize)
+{
+    auto it = m_torTable.find(hostId);
+    if( it != m_torTable.end()){
+        // 外层存在 hostNodeId：直接操作内层 map 的引用
+        auto& torTable = it->second; // 使用引用避免拷贝
+        uint32_t queueLen = torTable.getQueueLen();
+        Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(m_devices[torTable.getInDev()]);
+        uint32_t delay = ceil((queueLen>pktSize?2*pktSize:(pktSize + queueLen)) * 8.0 / (dev->GetDataRate().GetBitRate()/ 1000000000));
+    }
+    return 0;
+}
+
 double SwitchNode::GetPktRate(uint32_t pktTypeId, uint32_t pktSize)
 {
     auto it = m_pktTable.find(pktTypeId);
@@ -498,12 +546,38 @@ uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktNum)
         return 0;
     }else{
         auto& pktTable = it->second; // 使用引用避免拷贝-
-        if(pktNum<10){
-            return 0;
-        }
+        // if(pktNum<=3){
+        //     return 0;
+        // }
         // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
-        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
+        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(5000)).GetTimeStep(), pktNum);
         return latency;
+    }
+}
+
+uint32_t SwitchNode::GetAvePktDelay(uint32_t pktTypeId)
+{
+    auto it = m_pktTable.find(pktTypeId);
+    if(it == m_pktTable.end()){
+        return 0;
+    }else{
+        auto& pktTable = it->second; // 使用引用避免拷贝-
+        // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
+        uint32_t latency = pktTable.getAveLatency();
+        return latency;
+    }
+}
+
+double SwitchNode::GetAvePktTp(uint32_t pktTypeId)
+{
+    auto it = m_pktTable.find(pktTypeId);
+    if(it == m_pktTable.end()){
+        return 100;
+    }else{
+        auto& pktTable = it->second; // 使用引用避免拷贝-
+        // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
+        double tp = pktTable.getAveTP();
+        return tp;
     }
 }
 /********************************************
@@ -619,6 +693,7 @@ void SwitchNode::DoSwitchSend(Ptr<Packet> p, CustomHeader &ch, uint32_t outDev, 
     p->PeekPacketTag(t);
     uint32_t inDev = t.GetFlowId();
 
+    if(this->m_id == 134)
     /** NOTE:
      * ConWeave control packets have the high priority as ACK/NACK/PFC/etc with qIndex = 0.
      */
@@ -685,7 +760,7 @@ void SwitchNode::SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Pack
                 p->AddHeader(ppp);
             }
         }
-        // NOTE: ConWeave's probe/reply does not need to pass inDev interface
+        // NOTE: ConWeave's probe/reply does not need to pass inDev interface nhbb
         if (inDev != Settings::CONWEAVE_CTRL_DUMMY_INDEV) {
             CheckAndSendResume(inDev, qIndex);
         }
@@ -760,12 +835,12 @@ uint64_t SwitchNode::GetTxBytesOutDev(uint32_t outdev) {
 }
 
 void PktTable::insert(const FlowPacketStampTime& packet) {
-    flowMap.insert({packet.updateTime, packet});
-    if(flowMap.size()>40000){
+    flowMap.insert({packet.latency, packet});
+    if(flowMap.size()>5000){
         // 获取指向最后一个元素的反向迭代器
         auto rit = flowMap.rbegin();
         // 将反向迭代器向前移动n-1位（或到rend()）
-        std::advance(rit, flowMap.size()-40000);
+        std::advance(rit, flowMap.size()-5000);
 
         // 将反向迭代器转换为正向迭代器（指向待删除范围的起始位置）
         auto eraseStart = rit.base(); // base() 返回下一个位置的正向迭代器
@@ -797,6 +872,12 @@ double PktTable::getRealBW(uint32_t minTime, uint32_t pktSize) {
 
 
 uint32_t PktTable::getLatency(uint32_t minTime, uint32_t pktNum) {
+    // // 获取指向最后一个元素的反向迭代器
+    // auto rit = flowMap.begin();
+    // // 将反向迭代器向前移动n-1位（或到rend()）
+    // std::advance(rit, ceil(flowMap.size()*0.1));
+    // uint32_t latency = rit->first;
+    // return latency;
     if(Simulator::Now().GetTimeStep() != curTime){
         curTime = Simulator::Now().GetTimeStep();
         cacheData.clear();
@@ -804,33 +885,57 @@ uint32_t PktTable::getLatency(uint32_t minTime, uint32_t pktNum) {
     uint32_t latency = 0;
     // uint32_t temp =  Simulator::Now().GetTimeStep()-pktNum* 100;
     // minTime = std::min(minTime,temp);
-    if(cacheData.find(minTime) == cacheData.end()){
+    // if(cacheData.find(minTime) == cacheData.end()){
         uint32_t totalSize = 0;
         uint32_t totalInterval = 0;
         uint32_t count = 0;
+        uint64_t ave_queue_len = 0;
+        //统计过去5微秒内的平均队列长度，基于该长度估计等待时间
         for (const auto& pair : flowMap) {
             auto time = pair.first;
             auto packet = pair.second;
+            // if(count == 0 && packet.queueLen ==0){
+            //     break;
+            // }
             // std::cout << "updateTime: " << time 
             //           << ", FlowKey: " << packet.flowKey << "\n";
             // if(time<minTime){
             //     break;
             // }
-            totalSize+=packet.totalPktSize;
+            // totalSize+=packet.totalPktSize;
+            ave_queue_len +=packet.queueLen;
             count++;
-            totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
+            // totalInterval += (packet.endTimeStamp - packet.beginTimeStamp);
             // if(count>pktNum && time < minTime){
             if(time < minTime){
                 break;
             }
         }
         if(count!=0){
-            latency = ceil((totalInterval+0.0)/count); //bit/ns
+            // latency = ceil((totalInterval+0.0)/count); //bit/ns
+            latency = ceil((ave_queue_len+0.0)/count*(1000.0*8)/100); //bit/ns
         }
         cacheData[minTime] = latency;
-    }else{
-        latency = cacheData[minTime];
-    }
+    // }else{
+    //     latency = cacheData[minTime];
+    // }
     return latency;
 }
+
+    uint32_t PktTable::getAveLatency() {
+        return ave_latency;
+    }
+
+    double PktTable::getAveTP() {
+        // if(Simulator::Now().GetTimeStep()< 2001000000){
+            // return 100;
+        // }
+        uint32_t interval = Simulator::Now().GetTimeStep() - end_tp;
+        if(interval > 100000){
+            //>100us
+            return 100;
+        }
+        return (end_tp == begin_tp? 100 : (totalPktSize )/double(end_tp - begin_tp) * 8);
+        // return ave_tp;
+    }
 } /* namespace ns3 */

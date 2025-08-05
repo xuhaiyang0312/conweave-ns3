@@ -122,7 +122,7 @@ int RdmaEgressQueue::GetNextQindex(bool paused[]) {
         bool cond1 = !paused[qp->m_pg];
         bool cond_window_allowed =
             (!qp->IsWinBound() && (!qp->irn.m_enabled || qp->CanIrnTransmit(m_mtu)));
-        bool cond2 = (qp->GetBytesLeft() > 0 && cond_window_allowed);
+        bool cond2 = (qp->GetBytesLeft() > 0 && cond_window_allowed);//检测该数据流是否发送完毕
 
         if (!cond2 && !m_qpGrp->IsQpFinished((qIndex + m_rrlast) % fcount)) {
             if (qp->IsFinishedConst()) {
@@ -280,7 +280,6 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             // transmit
             m_traceQpDequeue(p, lastQp);
             TransmitStart(p);
-
             // update for the next avail time
             m_rdmaPktSent(lastQp, p, m_tInterframeGap);
         } else {  // no packet to send
@@ -326,8 +325,9 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             uint32_t enqueueTime = enqueueTSTag.GetEnqueueTSTag();
             uint32_t dequeueTime = Simulator::Now().GetTimeStep();
             uint32_t pkt_type = qIndex;
+            uint32_t queueLen = m_queue->GetNPackets();
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
-            sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize());
+            sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize(),queueLen);
             TransmitStart(p);
             return;
         } else {  // No queue can deliver any packet
@@ -434,9 +434,6 @@ bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader 
         }else{
             NS_ASSERT_MSG(true,"no flow_id");
         }
-        if(flow_id == 1416){
-            std::cout<<"123\n";
-        }
         // std::string flowKey = std::to_string(ch.sip )+","+ std::to_string(ch.dip) + ","; //srcIp,dstIp,srcPort,dstPort,protocol
         // EnqueueTSTag enqueueTSTag;
         // if (ch.l3Prot == 0x6)
@@ -465,7 +462,7 @@ bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader 
             uint32_t ts = Simulator::Now().GetNanoSeconds();
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
             
-            sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize());
+            sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize(),m_queue->GetNBytesTotal(),qIndex);
         }
         
         EnqueueTSTag enqueueTSTag;

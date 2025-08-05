@@ -125,6 +125,8 @@ class RdmaHw : public Object {
     void UpdateNextAvail(Ptr<RdmaQueuePair> qp, Time interframeGap, uint32_t pkt_size);
     void ChangeRate(Ptr<RdmaQueuePair> qp, DataRate new_rate);
 
+    Ptr<RdmaQueuePair> Switch2NextQP(Ptr<RdmaQueuePair> qp);
+
     void HandleTimeout(Ptr<RdmaQueuePair> qp, Time rto);
 
     /* statistics */

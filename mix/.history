@@ -223,3 +223,107 @@ date,id,ccmode,lbmode,cwh_tx_expiry_time,cwh_extra_reply_deadline,cwh_path_pause
 ./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/602731176/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/602731176/config.log 2>&1
 ./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/602731176/config.txt'
 
+07/29/25,525657423,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/525657423/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/525657423/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/525657423/config.txt'
+
+07/29/25,680580976,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/680580976/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/680580976/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/680580976/config.txt'
+
+07/29/25,344147975,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/344147975/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/344147975/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/344147975/config.txt'
+
+07/29/25,900835132,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/900835132/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/900835132/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/900835132/config.txt'
+
+07/29/25,731740720,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/731740720/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/731740720/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/731740720/config.txt'
+
+07/29/25,772325364,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/772325364/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/772325364/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/772325364/config.txt'
+
+07/29/25,689389155,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/689389155/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/689389155/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/689389155/config.txt'
+
+07/29/25,276342301,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/276342301/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/276342301/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/276342301/config.txt'
+
+07/29/25,622527620,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/622527620/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/622527620/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/622527620/config.txt'
+
+07/29/25,834397201,1,0,2,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/834397201/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/834397201/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/834397201/config.txt'
+
+07/29/25,186092610,1,0,2,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/186092610/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/186092610/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/186092610/config.txt'
+
+07/29/25,464298845,1,0,1,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/464298845/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/464298845/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/464298845/config.txt'
+
+07/30/25,184416952,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/184416952/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/184416952/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/184416952/config.txt'
+
+07/30/25,220368008,1,0,2,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/220368008/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/220368008/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/220368008/config.txt'
+
+08/04/25,269606683,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/269606683/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/269606683/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/269606683/config.txt'
+
+08/04/25,306826700,1,0,2,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/306826700/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/306826700/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/306826700/config.txt'
+
+08/05/25,723966234,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/723966234/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/723966234/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/723966234/config.txt'
+
+08/05/25,534285066,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/534285066/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/534285066/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/534285066/config.txt'
+
+08/05/25,505287382,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/505287382/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/505287382/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/505287382/config.txt'
+
+08/05/25,608661692,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/608661692/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/608661692/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/608661692/config.txt'
+
+08/05/25,962129463,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/962129463/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/962129463/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/962129463/config.txt'
+
+08/05/25,202170151,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/202170151/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/202170151/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/202170151/config.txt'
+
+08/05/25,21447518,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/21447518/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/21447518/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/21447518/config.txt'
+
+08/05/25,345926901,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/345926901/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/345926901/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/345926901/config.txt'
+
+08/05/25,343916642,1,0,0,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/343916642/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/343916642/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/343916642/config.txt'
+
+08/05/25,224416977,1,0,2,1000,4,16,64,400,1,0,0,0,leaf_spine_128_100G_OS2,100,AliStorage2019,40,0.1
+./waf --run 'scratch/schedule-main /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/224416977/config.txt' > /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/224416977/config.log 2>&1
+./waf --run 'scratch/schedule-main' --command-template='gdb --args %s /home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/224416977/config.txt'
+

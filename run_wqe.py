@@ -33,6 +33,7 @@ UPLINK_MON_FILE mix/output/{id}/{id}_out_uplink.txt
 CONN_MON_FILE mix/output/{id}/{id}_out_conn.txt
 EST_ERROR_MON_FILE mix/output/{id}/{id}_out_est_error.txt    
 WQE_OUTPUT_FILE mix/output/{id}/{id}_wqe_out.txt  
+SCHEDULE_OUTPUT_FILE mix/output/{id}/{id}_schedule_out_{schedule_mode}.txt  
 
 QLEN_MON_START {qlen_mon_start}
 QLEN_MON_END {qlen_mon_end}
@@ -44,6 +45,7 @@ BUFFER_SIZE {buffer_size}
 
 CC_MODE {cc_mode}
 LB_MODE {lb_mode}
+SCHEDULE_MODE {schedule_mode}
 ENABLE_PFC {enabled_pfc}
 ENABLE_IRN {enabled_irn}
 
@@ -111,6 +113,12 @@ lb_modes = {
     "conweave": 9,
 }
 
+schedule_modes = {
+    "Round-by-Round": 0,
+    "FCFS-ECMP": 1,
+    "FCFS-RoundRobin":2
+}
+
 topo2bdp = {
     "leaf_spine_128_100G_OS2": 104000,  # 2-tier -> all 100Gbps
     "fat_k8_100G_OS2": 156000,  # 3-tier -> all 100Gbps
@@ -131,6 +139,8 @@ def main():
                         default='dcqcn', help="hpcc/dcqcn/timely/dctcp (default: dcqcn)")
     parser.add_argument('--lb', dest='lb', action='store',
                         default='fecmp', help="fecmp/pecmp/drill/conga (default: fecmp)")
+    parser.add_argument('--schedule', dest='schedule', action='store',
+                    default='Round-by-Round', help="Round-by-Round/FCFS-ECMP/FCFS-RoundRobin (default: Round-by-Round)")
     parser.add_argument('--pfc', dest='pfc', action='store',
                         type=int, default=1, help="enable PFC (default: 1)")
     parser.add_argument('--irn', dest='irn', action='store',
@@ -181,6 +191,7 @@ def main():
     # input parameters
     cc_mode = cc_modes[args.cc]
     lb_mode = lb_modes[args.lb]
+    schedule_mode = schedule_modes[args.schedule]
     enabled_pfc = int(args.pfc)
     enabled_irn = int(args.irn)
     bw = int(args.bw)
@@ -318,11 +329,12 @@ def main():
     # record to history
     simulday = datetime.now().strftime("%m/%d/%y")
     with open("./mix/.history", "a") as history:
-        history.write("{simulday},{config_ID},{cc_mode},{lb_mode},{cwh_tx_expiry_time},{cwh_extra_reply_deadline},{cwh_path_pause_time},{cwh_extra_voq_flush_time},{cwh_default_voq_waiting_time},{pfc},{irn},{has_win},{var_win},{topo},{bw},{cdf},{load},{time}\n".format(
+        history.write("{simulday},{config_ID},{cc_mode},{lb_mode},{schedule_mode},{cwh_tx_expiry_time},{cwh_extra_reply_deadline},{cwh_path_pause_time},{cwh_extra_voq_flush_time},{cwh_default_voq_waiting_time},{pfc},{irn},{has_win},{var_win},{topo},{bw},{cdf},{load},{time}\n".format(
             simulday=simulday,
             config_ID=config_ID,
             cc_mode=cc_mode,
             lb_mode=lb_mode,
+            schedule_mode = schedule_mode,
             cwh_tx_expiry_time=cwh_tx_expiry_time,
             cwh_extra_reply_deadline=cwh_extra_reply_deadline,
             cwh_path_pause_time=cwh_path_pause_time,
@@ -370,7 +382,7 @@ def main():
         config = config_template.format(id=config_ID, topo=topo, flow=flow,
                                         qlen_mon_start=qlen_mon_start, qlen_mon_end=qlen_mon_end, flowgen_start_time=flowgen_start_time,
                                         flowgen_stop_time=flowgen_stop_time, sw_monitoring_interval=sw_monitoring_interval,
-                                        load=netload, buffer_size=buffer, lb_mode=lb_mode, cwh_tx_expiry_time=cwh_tx_expiry_time,
+                                        load=netload, buffer_size=buffer, lb_mode=lb_mode, schedule_mode=schedule_mode, cwh_tx_expiry_time=cwh_tx_expiry_time,
                                         cwh_extra_reply_deadline=cwh_extra_reply_deadline, cwh_default_voq_waiting_time=cwh_default_voq_waiting_time,
                                         cwh_path_pause_time=cwh_path_pause_time, cwh_extra_voq_flush_time=cwh_extra_voq_flush_time,
                                         enabled_pfc=enabled_pfc, enabled_irn=enabled_irn,

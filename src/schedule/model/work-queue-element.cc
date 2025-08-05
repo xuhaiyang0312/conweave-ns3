@@ -15,7 +15,7 @@ using namespace ns3;
 using namespace std;
 namespace ns3 {
 
-  WQE::WQE() : arrivalTime(0), deadLine(0), weight(0),state(0),realSemiCompletionTime(1) {}
+  WQE::WQE() : arrivalTime(0), deadLine(0), weight(0),state(0),completionTime(0),realStartTime(0),realSemiCompletionTime(0) {}
 
       // 打印函数
       void WQE::print() const {

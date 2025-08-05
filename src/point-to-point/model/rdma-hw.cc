@@ -223,6 +223,29 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
     // uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100 ,pg);
     uint64_t key = GetQpKey( dip.Get(),  sport , dport ,pg);
     // uint64_t key = GetQpKey( dip.Get(),  sport/100 * 100 , dport/100 *100,pg ,pathId);
+
+    // add qp
+    uint32_t nic_idx = GetNicIdxOfQp(qp);
+    // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
+    // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
+    // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
+    // set init variables
+    DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
+    qp->m_rate = m_bps;
+    qp->m_max_rate = m_bps;
+    if (m_cc_mode == 1) {
+        qp->mlx.m_targetRate = m_bps;
+    } else if (m_cc_mode == 3) {
+        qp->hp.m_curRate = m_bps;
+        if (m_multipleRate) {
+            for (uint32_t i = 0; i < IntHeader::maxHop; i++) qp->hp.hopState[i].Rc = m_bps;
+        }
+    } else if (m_cc_mode == 7) {
+        qp->tmly.m_curRate = m_bps;
+    }else if (m_cc_mode==2){
+        qp->pcn.m_w = m_wMax;
+    }
+            
     Ptr<RdmaQueuePair> existedQP = GetQp(key);
     if(existedQP!=NULL){
         Ptr<RdmaQueuePair> qpTemp = existedQP;
@@ -233,31 +256,9 @@ void RdmaHw::AddQueuePair(uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Addre
         qpTemp->nextQPNum ++;
         qpTemp->nextQP = qp;
     }else{
-        // add qp
-        uint32_t nic_idx = GetNicIdxOfQp(qp);
-        m_nic[nic_idx].qpGrp->AddQp(qp);
-        // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
-        // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
-        m_qpMap[key] = qp;
-        // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
-        // set init variables
-        DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
-        qp->m_rate = m_bps;
-        qp->m_max_rate = m_bps;
-        if (m_cc_mode == 1) {
-            qp->mlx.m_targetRate = m_bps;
-        } else if (m_cc_mode == 3) {
-            qp->hp.m_curRate = m_bps;
-            if (m_multipleRate) {
-                for (uint32_t i = 0; i < IntHeader::maxHop; i++) qp->hp.hopState[i].Rc = m_bps;
-            }
-        } else if (m_cc_mode == 7) {
-            qp->tmly.m_curRate = m_bps;
-        }else if (m_cc_mode==2){
-            qp->pcn.m_w = m_wMax;
-        }
-        
         // Notify Nic
+        m_qpMap[key] = qp;
+        m_nic[nic_idx].qpGrp->AddQp(qp);
         m_nic[nic_idx].dev->NewQp(qp);
         m_qpStartTransmitCallback(qp);
     }
@@ -270,6 +271,7 @@ void RdmaHw::DeleteQueuePair(Ptr<RdmaQueuePair> qp) {
 
     // record to Akashic record
     NS_ASSERT(akashic_Qp.find(key) == akashic_Qp.end());  // should not be already existing
+    qp->m_flow_id;
     akashic_Qp.insert(key);
 
     // delete
@@ -855,40 +857,40 @@ void RdmaHw::QpComplete(Ptr<RdmaQueuePair> qp) {
     m_qpCompleteCallback(qp);
     // delete TxQueuePair
     DeleteQueuePair(qp);
+    Switch2NextQP(qp);
+    // if(qp->nextQPNum>0){
+    //     Ptr<RdmaQueuePair> nextQP = qp->nextQP;
 
-    if(qp->nextQPNum>0){
-        Ptr<RdmaQueuePair> nextQP = qp->nextQP;
+    //     // add qp
+    //     // int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport/100 * 100 , nextQP->dport/100 *100,nextQP->m_pg);
+    //     int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport , nextQP->dport,nextQP->m_pg);
+    //     uint32_t nic_idx = GetNicIdxOfQp(nextQP);
+    //     m_nic[nic_idx].qpGrp->AddQp(nextQP);
+    //     // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
+    //     // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
+    //     m_qpMap[key] = nextQP;
+    //     // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
+    //     // set init variables
+    //     DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
+    //     nextQP->m_rate = m_bps;
+    //     nextQP->m_max_rate = m_bps;
+    //     if (m_cc_mode == 1) {
+    //         nextQP->mlx.m_targetRate = m_bps;
+    //     } else if (m_cc_mode == 3) {
+    //         nextQP->hp.m_curRate = m_bps;
+    //         if (m_multipleRate) {
+    //             for (uint32_t i = 0; i < IntHeader::maxHop; i++) nextQP->hp.hopState[i].Rc = m_bps;
+    //         }
+    //     } else if (m_cc_mode == 7) {
+    //         nextQP->tmly.m_curRate = m_bps;
+    //     }else if (m_cc_mode==2){
+    //         nextQP->pcn.m_w = m_wMax;
+    //     }
 
-        // add qp
-        // int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport/100 * 100 , nextQP->dport/100 *100,nextQP->m_pg);
-        int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport , nextQP->dport,nextQP->m_pg);
-        uint32_t nic_idx = GetNicIdxOfQp(nextQP);
-        m_nic[nic_idx].qpGrp->AddQp(nextQP);
-        // std::cout << "rdma-hw: " << m_node->GetId() << std::endl;
-        // std::cout<< "add qp: "<< dip.Get()<<" "<<sport<<" "<< dport<<" "<< pg <<" "<<key<<"\n";
-        m_qpMap[key] = nextQP;
-        // std::cout << "m_qpMap: " << m_qpMap.size() << std::endl;
-        // set init variables
-        DataRate m_bps = m_nic[nic_idx].dev->GetDataRate();
-        nextQP->m_rate = m_bps;
-        nextQP->m_max_rate = m_bps;
-        if (m_cc_mode == 1) {
-            nextQP->mlx.m_targetRate = m_bps;
-        } else if (m_cc_mode == 3) {
-            nextQP->hp.m_curRate = m_bps;
-            if (m_multipleRate) {
-                for (uint32_t i = 0; i < IntHeader::maxHop; i++) nextQP->hp.hopState[i].Rc = m_bps;
-            }
-        } else if (m_cc_mode == 7) {
-            nextQP->tmly.m_curRate = m_bps;
-        }else if (m_cc_mode==2){
-            nextQP->pcn.m_w = m_wMax;
-        }
-
-        // Notify Nic
-        m_nic[nic_idx].dev->NewQp(nextQP);
-        m_qpStartTransmitCallback(nextQP);
-    }
+    //     // Notify Nic
+    //     m_nic[nic_idx].dev->NewQp(nextQP);
+    //     m_qpStartTransmitCallback(nextQP);
+    // }
     // this->scheduleRDMA->C++;
 }
 void RdmaHw::SetLinkDown(Ptr<QbbNetDevice> dev) {
@@ -1006,8 +1008,53 @@ Ptr<Packet> RdmaHw::GetNxtPacket(Ptr<RdmaQueuePair> qp) {
     return p;
 }
 
+Ptr<RdmaQueuePair> RdmaHw::Switch2NextQP(Ptr<RdmaQueuePair> qp) {
+    if(qp->nextQPNum>0){
+        Ptr<RdmaQueuePair> nextQP = qp->nextQP;
+        int64_t key = GetQpKey( nextQP->dip.Get(),  nextQP->sport , nextQP->dport,nextQP->m_pg);
+        m_qpMap[key] = nextQP;
+        uint32_t nic_idx = GetNicIdxOfQp(qp);
+        m_nic[nic_idx].qpGrp->AddQp(nextQP);//下一个WQE进入调度集合
+        nextQP->m_rate = qp->m_rate;
+        nextQP->m_max_rate = qp->m_max_rate;
+        if (m_cc_mode == 1) {
+            nextQP->mlx.m_targetRate = qp->mlx.m_targetRate;
+            nextQP->mlx.m_alpha = qp->mlx.m_alpha;
+            nextQP->mlx.m_alpha_cnp_arrived = qp->mlx.m_alpha_cnp_arrived;
+            nextQP->mlx.m_eventDecreaseRate = qp->mlx.m_eventDecreaseRate;
+            nextQP->mlx.m_decrease_cnp_arrived = qp->mlx.m_decrease_cnp_arrived;
+            nextQP->mlx.m_eventUpdateAlpha = qp->mlx.m_eventUpdateAlpha;
+            nextQP->mlx.m_first_cnp = qp->mlx.m_first_cnp;
+            nextQP->mlx.m_rpTimer = qp->mlx.m_rpTimer;
+            nextQP->mlx.m_rpTimeStage = qp->mlx.m_rpTimeStage;
+        } else if (m_cc_mode == 3) {
+            nextQP->hp.m_curRate = qp->hp.m_curRate;
+            if (m_multipleRate) {
+                for (uint32_t i = 0; i < IntHeader::maxHop; i++) nextQP->hp.hopState[i].Rc = qp->hp.hopState[i].Rc;
+            }
+        } else if (m_cc_mode == 7) {
+            nextQP->tmly.m_curRate = qp->tmly.m_curRate;
+        }else if (m_cc_mode==2){
+            nextQP->pcn.m_w = qp->pcn.m_w;
+        }
+        // Notify Nic
+        m_nic[nic_idx].dev->NewQp(nextQP);
+        m_qpStartTransmitCallback(nextQP);
+        return nextQP;
+    }
+    return qp;
+}
+
 void RdmaHw::PktSent(Ptr<RdmaQueuePair> qp, Ptr<Packet> pkt, Time interframeGap) {
     qp->lastPktSize = pkt->GetSize();
+    // Ptr<RdmaQueuePair> nextQP = qp;
+    // FlowStatTag fst;
+    // pkt->PeekPacketTag(fst);
+    // if(fst.GetType() == FlowStatTag::FLOW_END || fst.GetType() == FlowStatTag::FLOW_START_AND_END){
+    //     ///如果是最后一个数据包，则切换到下一个WQE
+    //     nextQP = Switch2NextQP(qp);
+    //     UpdateNextAvail(nextQP, interframeGap, pkt->GetSize());
+    // }
     UpdateNextAvail(qp, interframeGap, pkt->GetSize());
 
     if (pkt) {

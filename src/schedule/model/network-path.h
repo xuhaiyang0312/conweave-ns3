@@ -33,14 +33,15 @@ public:
     uint32_t hopNum; //共需多少跳，用于计算延迟 
     uint32_t delay; //链路传输延迟(固定)
     std::vector<double> velocityList; //每一段链路的实时传输带宽
-    uint32_t load; //当前路径的任务数量
+    std::unordered_map<std::string, uint32_t> load; //当前路径的任务数量
+    std::string route; //路径 srcTorId,..,dstTorId
     // 构造函数
     NetworkPath();
     
     std::string getIdleKey(uint32_t src, uint32_t dst, uint32_t pathId);
-    bool isValiable();
-    void increaseLoad();
-    void decreaseLoad();
+    bool isValiable(std::string idleKey);
+    void increaseLoad(std::string idleKey);
+    void decreaseLoad(std::string idleKey);
     // 打印路径信息
     void print() const;
 };

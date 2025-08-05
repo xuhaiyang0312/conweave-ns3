@@ -31,13 +31,13 @@
 #include <cmath> // 包含cmath头文件以使用pow函数
 #include <cstdint>
 #include <algorithm>
-
+#include "ns3/work-queue-element.h"
 NS_LOG_COMPONENT_DEFINE ("Network-Path");
 
 using namespace ns3;
 using namespace std;
 namespace ns3 {
-    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0),load(0) {}
+    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0) {}
   
         // 打印函数
         void NetworkPath::print() const {
@@ -58,18 +58,27 @@ namespace ns3 {
         return idleKey;
     }
 
-    bool NetworkPath::isValiable(){
-        if(load < 3){
+    bool NetworkPath::isValiable(std::string idleKey){
+        if(load.find(idleKey) == load.end()){
+            load[idleKey] = 0;
+        }
+        if(load[idleKey] < 3){
             return true;
         }
         return false;
     }
 
-    void NetworkPath::increaseLoad(){
-        load++;
+    void NetworkPath::increaseLoad(std::string idleKey){
+        if(load.find(idleKey) == load.end()){
+            load[idleKey] = 0;
+        }
+        load[idleKey]++;
     }
 
-    void NetworkPath::decreaseLoad(){
-        load--;
+    void NetworkPath::decreaseLoad(std::string idleKey){
+        if(load.find(idleKey) == load.end()){
+            assert(true);
+        }
+        load[idleKey]--;
     }
   }

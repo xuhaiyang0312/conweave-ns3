@@ -31,7 +31,7 @@ public:
     std::vector<Ptr<WQE>> WQEs; //节点内待调度的WQE
     Ptr<NetworkMonitor> network;
     Ptr<UtilityFunction> uf;
-    uint32_t roundMax, C; //C : 当前剩余 
+        uint32_t roundMax, C; //C : 当前剩余 
     uint32_t Capacity; //上限(固定)
     std::vector<Ptr<WQE>> finishedWQEs; //已调度的WQE(可能未完成)
     std::vector<Ptr<WQE>> arrivedWQEs; // 已经到达的WQE(可能未调度)
@@ -39,8 +39,12 @@ public:
     Ptr<Node> node;
     std::unordered_map<std::uint32_t, Ptr<Node>> nodeMap;
     uint32_t curRound;
-    uint32_t schedulePolicy; //0: Round-by-Round 1: FCFS 2. EDF (Earliest Deadline First)
+    //0: Round-by-Round 1: FCFS 2. EDF (Earliest Deadline First)
+    uint32_t schedulePolicy;
     bool Cflag;
+    bool needTimeSlot; //是否需要下一轮timeSlot
+    std::set<uint32_t> needTimeSlotSet; //是否需要下一轮timeSlot
+    std::map<uint32_t,std::vector<uint32_t>> selectedPath; // <dst, {pathIndex1,pathIndex2,...}>
     // 构造函数
     ScheduleRDMA();
     static TypeId GetTypeId (void);
@@ -51,10 +55,14 @@ public:
     void print() const;
 
     std::vector<Ptr<WQE>> schedule();
-
+    std::vector<Ptr<WQE>> RoundbyRound(uint32_t round);
+    std::vector<Ptr<WQE>> FCFS_ECMP();
+    std::vector<Ptr<WQE>> FCFS_RoundRobin();
     void CIncrement(uint32_t incValue);
 
     void CDecrement(uint32_t decValue);
+
+    void updateIdleTime(Ptr<WQE> wqe);
 };
 
 } // namespace ns3

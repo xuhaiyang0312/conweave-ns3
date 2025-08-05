@@ -20,13 +20,29 @@ namespace ns3 {
     k = k_value;
     ln = ln_value;
   }
+  UtilityFunction::UtilityFunction(double k_value){
+    k = k_value;
+  }
       // 打印函数
       void UtilityFunction::print() const {
         std::cout << "UtilityFunction: [AT: " << k 
                   << ", ln: " << ln <<"]\n";
     }
    double UtilityFunction::compute(uint32_t weight, uint32_t deadLine, uint32_t completionTime){
+    // double value =0.5*weight + 0.5 * weight/(1+ exp( k * completionTime - k*deadLine - ln ));
     double value =0.5*weight + 0.5 * weight/(1+ exp( k * completionTime - k*deadLine - ln ));
         return value;
    }
+   double UtilityFunction::compute(uint32_t size, uint32_t carryTime){
+    // double value =0.5*weight + 0.5 * weight/(1+ exp( k * completionTime - k*deadLine - ln ));
+    double value = k  * carryTime + (size<10000?10000:size) * 100;
+        return value;
+   }
+
+  //  double UtilityFunction::compute(uint32_t size, uint32_t arrivalTime, uint32_t completionTime){
+  //   // double value =0.5*weight + 0.5 * weight/(1+ exp( k * completionTime - k*deadLine - ln ));
+  //   double value =0.5*size + 0.5 * size/(1+ exp( k * completionTime - k*arrivalTime - ln ));
+  //       return value;
+  //  }
+
 };
