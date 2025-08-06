@@ -410,22 +410,22 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 std::vector<double> bwVec;
                 Ptr<SwitchNode> curNode = srcTorNode;
                 
-                uint32_t torLatency = curNode->GetTorDelay(wqe->src,wqe->size);
-                latency +=torLatency;
+                // uint32_t torLatency = curNode->GetTorDelay(wqe->src,wqe->size);
+                // latency +=torLatency;
                 for(uint32_t k = 0 ;k<5;k++){
                     if(curNode->GetId() == dstTorNode->GetId()){
                         //获取目的地和其Tor之间的带宽
                         // double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
                         // bwVec.push_back(dstTorRate);
-                        double tp = curNode->GetAvePktTp(pktType);
-                        bwVec.push_back(tp);
+                        // double tp = curNode->GetAvePktTp(pktType);
+                        // bwVec.push_back(tp);
                         // uint32_t latt = curNode->GetPktDelay(pktType, pktSize);
                         uint32_t latt = curNode->GetAvePktDelay(pktType);
                         latency+=latt;
                         break;
                     }
-                    double tp = curNode->GetAvePktTp(pktType);
-                    bwVec.push_back(tp);
+                    // double tp = curNode->GetAvePktTp(pktType);
+                    // bwVec.push_back(tp);
                     // uint32_t lat = curNode->GetPktDelay(pktType, pktSize);
                     uint32_t lat = curNode->GetAvePktDelay(pktType);
                     latency+=lat;
@@ -467,13 +467,14 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 latency += (std::ceil(double(realPktSize * 8) / dstTorRate));
                 latency += (path->delay ) * (path->hopNum + 2);
                 
-                double tp = *min_element(bwVec.begin(),bwVec.end());
+                // double tp = *min_element(bwVec.begin(),bwVec.end());
                 
                 // if(wqe->size>100000){
                 //     std::cout<<"123\n";
                 // }
                 // uint32_t carryTime = max(uint32_t(ceil(wqe->size / tp)) , latency);
-                uint32_t carryTime = (uint32_t(ceil(wqe->size / tp)) + latency);
+                // uint32_t carryTime = (uint32_t(ceil(wqe->size / tp)) + latency);
+                uint32_t carryTime = latency;
 
                 carryTime = keep_highest_decimal_digit(carryTime);
 
@@ -584,20 +585,20 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
             // for(uint32_t index = 0; index< pathList.size(); index++){
             std::vector<uint32_t> pathIndexList = {0};
             if(pathList.size()>1){
-                if(selectedPath.find(wqe->dst)==selectedPath.end()){
-                    //初始化pathIndex
-                    pathIndexList = generate_unique_random(0,pathList.size()-1,3);
-                    selectedPath[wqe->dst] = pathIndexList;
-                }else{
-                    pathIndexList = selectedPath[wqe->dst];
-                }
+                // if(selectedPath.find(wqe->dst)==selectedPath.end()){
+                //     //初始化pathIndex
+                //     pathIndexList = generate_unique_random(0,pathList.size()-1,3);
+                //     selectedPath[wqe->dst] = pathIndexList;
+                // }else{
+                //     pathIndexList = selectedPath[wqe->dst];
+                // }
+                pathIndexList = generate_unique_random(0,pathList.size()-1,3);
             }
             // for(uint32_t index = 0; index< pathList.size(); index++){
             for(uint32_t a = 0;a<pathIndexList.size();a++){
                 uint32_t index = pathIndexList[(a + robinIndex)% pathIndexList.size()];
-                // Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
-                // Ptr<NetworkPath> path = pathList[index];
                 Ptr<NetworkPath> path = pathList[index];
+                // Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
                 std::string idleKey = path->getIdleKey(wqe->src,dstTorId,path->id);
                 if(!path->isValiable(idleKey)){
                     continue;
@@ -639,7 +640,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 double ufv = uf->compute(wqe->size,ct - wqe->arrivalTime);
                 // double ufv = uf->compute(wqe->size,ct - wqe->lastScheduleTime);
                 double mu = ufv - cost;
-                 if(mu > 0){
+                if(mu > 0){
                     if( mu > mu_max){
                         mu_max = mu;
                         path_target = path;

@@ -705,11 +705,11 @@ void WQEStartSimulation(Ptr<WQE> wqe){
     uint32_t dstAddress = serverAddress[wqe->dst].Get();
     uint32_t dstTorId = Settings::hostIp2SwitchId[dstAddress];
     std::string pathRouteKey = getPahtRouteKey(srcTorId,dstTorId,wqe->targetPath->id);
-    std::cout<<Simulator::Now().GetTimeStep()<<" : "<< wqe->id<<" : "<<wqe->src <<" -> "<< pathRouteMap[pathRouteKey] <<" -> "<< wqe->dst <<" start scheduling\n";
+    std::cout<<Simulator::Now().GetTimeStep()<<" : "<< wqe->id<<" ( "<<wqe->size<<" )"<<" : "<<wqe->src <<" -> "<< pathRouteMap[pathRouteKey] <<" -> "<< wqe->dst <<" start scheduling\n";
     // ((uint8_t *)&path)[hopCount]
     std::string str = pathRouteMap[pathRouteKey];
     const char* p = str.data();
-    fprintf(schedule_output, "%lu,%u,(%u:%u->%s->%u),%u,%u\n", Simulator::Now().GetTimeStep(),wqe->id,wqe->targetPath->id, wqe->src,p,wqe->dst,wqe->size ,wqe->targetPath->id);
+    fprintf(schedule_output, "%lu,%u,(%u:%u->%s->%u),%u\n", Simulator::Now().GetTimeStep(),wqe->id,wqe->targetPath->id, wqe->src,p,wqe->dst,wqe->size);
     // fprintf(schedule_output, p);
     // fprintf(schedule_output, "->%u),%u,%u\n", wqe->dst,wqe->size ,wqe->targetPath->id);
     

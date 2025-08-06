@@ -283,7 +283,7 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
         pktTable.insert(flowPacketStampTime);
         m_pktTable.insert(std::make_pair(pktType, pktTable));
         if(pktType!=0){
-            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate);
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen);
         }
     }else{
         // 外层存在 pktType：直接操作内层 map 的引用
@@ -292,14 +292,14 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
         auto& pktTable = it->second; // 使用引用避免拷贝-
         pktTable.insert(flowPacketStampTime);
         if(pktType!=0){
-            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate);
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen);
         }
 
     }
     
 }
 
-void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t linkRate){
+void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t linkRate, uint32_t queueLen){
     if(count_latency == 0){
         ave_tp = linkRate;
         begin_tp = dequeueTime;
@@ -312,8 +312,9 @@ void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pk
         // ave_tp = 0.9 * ave_tp + 0.1 * (dequeueTime == end_tp? linkRate : pktSize*8/double(dequeueTime - end_tp));
         // ave_latency = ceil(0.9 * ave_latency *(1.0-1.0/(count_latency+1.0)) 
                             // + 0.1 * (dequeueTime - enqueueTime) /(count_latency+1.0) );
-        ave_latency = ceil(0.9 * ave_latency + 0.1 * (dequeueTime - enqueueTime)  );
+        // ave_latency = ceil(0.9 * ave_latency + 0.1 * (dequeueTime - enqueueTime)  );
         // ave_latency = ceil(ave_latency * (1.0-1.0/(count_latency+1.0)) + double(dequeueTime - enqueueTime)/(count_latency+1));
+        ave_latency = ceil(queueLen*8.0/linkRate);
     }
     count_latency++;
     end_tp = dequeueTime;
@@ -504,7 +505,8 @@ uint32_t SwitchNode::GetTorDelay(uint32_t hostId, uint32_t pktSize)
         auto& torTable = it->second; // 使用引用避免拷贝
         uint32_t queueLen = torTable.getQueueLen();
         Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(m_devices[torTable.getInDev()]);
-        uint32_t delay = ceil((queueLen>pktSize?2*pktSize:(pktSize + queueLen)) * 8.0 / (dev->GetDataRate().GetBitRate()/ 1000000000));
+        // uint32_t delay = ceil((queueLen>pktSize?2*pktSize:(pktSize + queueLen)) * 8.0 / (dev->GetDataRate().GetBitRate()/ 1000000000));
+        uint32_t delay = ceil(queueLen* 8.0 / (dev->GetDataRate().GetBitRate()/ 1000000000));
     }
     return 0;
 }
@@ -835,18 +837,18 @@ uint64_t SwitchNode::GetTxBytesOutDev(uint32_t outdev) {
 }
 
 void PktTable::insert(const FlowPacketStampTime& packet) {
-    flowMap.insert({packet.latency, packet});
-    if(flowMap.size()>5000){
-        // 获取指向最后一个元素的反向迭代器
-        auto rit = flowMap.rbegin();
-        // 将反向迭代器向前移动n-1位（或到rend()）
-        std::advance(rit, flowMap.size()-5000);
+    // flowMap.insert({packet.latency, packet});
+    // if(flowMap.size()>5000){
+    //     // 获取指向最后一个元素的反向迭代器
+    //     auto rit = flowMap.rbegin();
+    //     // 将反向迭代器向前移动n-1位（或到rend()）
+    //     std::advance(rit, flowMap.size()-5000);
 
-        // 将反向迭代器转换为正向迭代器（指向待删除范围的起始位置）
-        auto eraseStart = rit.base(); // base() 返回下一个位置的正向迭代器
-        // 删除区间 [eraseStart, flowMap.end())
-        flowMap.erase(eraseStart, flowMap.end());
-    }
+    //     // 将反向迭代器转换为正向迭代器（指向待删除范围的起始位置）
+    //     auto eraseStart = rit.base(); // base() 返回下一个位置的正向迭代器
+    //     // 删除区间 [eraseStart, flowMap.end())
+    //     flowMap.erase(eraseStart, flowMap.end());
+    // }
 }
 
 double PktTable::getRealBW(uint32_t minTime, uint32_t pktSize) {

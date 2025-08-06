@@ -311,11 +311,14 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             packet->RemoveHeader(h);
             FlowIdTag t;
             uint32_t qIndex = m_queue->GetLastQueue();
+            uint32_t inDev = qIndex;
             if (qIndex == 0) {  // this is a pause or cnp, send it immediately!
                 m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);//m_bytesInQueueTotal先扣除再统计
                 p->RemovePacketTag(t);
             } else {
                 m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+                p->PeekPacketTag(t);
+                inDev = t.GetFlowId();
                 p->RemovePacketTag(t);
             }
             m_traceDequeue(p, qIndex);
@@ -324,8 +327,9 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             packet->RemovePacketTag(enqueueTSTag);
             uint32_t enqueueTime = enqueueTSTag.GetEnqueueTSTag();
             uint32_t dequeueTime = Simulator::Now().GetTimeStep();
-            uint32_t pkt_type = qIndex;
-            uint32_t queueLen = m_queue->GetNPackets();
+            uint32_t pkt_type = inDev;
+            // uint32_t queueLen = m_queue->GetNPackets();
+            uint32_t queueLen = m_queue->GetNBytes(inDev);
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
             sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize(),queueLen);
             TransmitStart(p);
@@ -462,7 +466,8 @@ bool QbbNetDevice::SwitchSend(uint32_t qIndex, Ptr<Packet> packet, CustomHeader 
             uint32_t ts = Simulator::Now().GetNanoSeconds();
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
             
-            sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize(),m_queue->GetNBytesTotal(),qIndex);
+            // sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize(),m_queue->GetNBytesTotal(),qIndex);
+            sw->UpdateTorTable(hostId,flow_id,ts,packet->GetSize(),m_queue->GetNBytes(qIndex),qIndex);
         }
         
         EnqueueTSTag enqueueTSTag;
