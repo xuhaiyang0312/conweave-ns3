@@ -30,6 +30,8 @@ class PktTable {
         std::unordered_map<uint32_t,uint32_t> cacheData; //<minTime, delay>
         uint32_t ave_latency = 0;
         uint32_t count_latency = 0;
+        uint32_t queueLen = 0;
+        uint32_t totalQueueLen = 0;
         
         double ave_tp;
         uint32_t begin_tp;
@@ -43,8 +45,10 @@ class PktTable {
 
         uint32_t getLatency(uint32_t minTime, uint32_t pktNum);
 
-        void updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t totalPktSize, uint32_t linkRate, uint32_t queueLen);
+        void updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t totalPktSize, uint32_t linkRate, uint32_t queueLen, uint32_t totalQueueLen);
         uint32_t getAveLatency();
+        uint32_t getQueueLen();
+        uint32_t getTotalQueueLen();
         double getAveTP();
         std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> GetFlowMap() {
             return flowMap;
@@ -178,7 +182,7 @@ class SwitchNode : public Node {
     void SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Packet> p);
     uint64_t GetTxBytesOutDev(uint32_t outdev);
     void UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t ts, uint32_t pkt_size, uint32_t queueLen, uint32_t inDev);
-    void UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen);
+    void UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen, uint32_t totalQueueLen);
     // void PrintPktTable() const;
     // void PrintTorTable() const;
     double GetTorRate(uint32_t hostId, uint32_t pktSize);

@@ -419,15 +419,15 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                         // bwVec.push_back(dstTorRate);
                         // double tp = curNode->GetAvePktTp(pktType);
                         // bwVec.push_back(tp);
-                        // uint32_t latt = curNode->GetPktDelay(pktType, pktSize);
-                        uint32_t latt = curNode->GetAvePktDelay(pktType);
+                        uint32_t latt = curNode->GetPktDelay(pktType, wqe->size);
+                        // uint32_t latt = curNode->GetAvePktDelay(pktType);
                         latency+=latt;
                         break;
                     }
                     // double tp = curNode->GetAvePktTp(pktType);
                     // bwVec.push_back(tp);
-                    // uint32_t lat = curNode->GetPktDelay(pktType, pktSize);
-                    uint32_t lat = curNode->GetAvePktDelay(pktType);
+                    uint32_t lat = curNode->GetPktDelay(pktType, wqe->size);
+                    // uint32_t lat = curNode->GetAvePktDelay(pktType);
                     latency+=lat;
                     //获取每个路径的实时速率
                     uint32_t outDev = curNode->m_mmu->m_ecmpRouting.GetOutPortFromPath(pathId, k);//对于这条路径上第k个交换机节点，获取这条路径的下一个出口
@@ -592,11 +592,76 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // }else{
                 //     pathIndexList = selectedPath[wqe->dst];
                 // }
-                pathIndexList = generate_unique_random(0,pathList.size()-1,3);
+                // pathIndexList = generate_unique_random(0,pathList.size()-1,3);
+                //固定两个使用频率最高的路径+一条随机的临时路径
+                if(selectedPathCount.find(dstTorId) == selectedPathCount.end()){
+                    pathIndexList = generate_unique_random(0,pathList.size()-1,3);
+                }else{
+                    std::map<uint32_t,uint32_t,std::greater<uint32_t>> map = selectedPathCount[dstTorId];
+                    if(map.size()<3){
+                        pathIndexList = generate_unique_random(0,pathList.size()-1,3);
+                    }else{
+                        uint32_t count = 0;
+                        pathIndexList.clear();
+                        // 初始化最大和第二大元素的迭代器
+                        auto max1 = map.end(); // 最大值
+                        auto max2 = map.end(); // 第二大值
+
+                        for (auto it = map.begin(); it != map.end(); ++it) {
+                            // 情况1：当前值 > 最大值
+                            if (max1 == map.end() || it->second > max1->second) {
+                                max2 = max1;  // 原最大值降级为第二大值
+                                max1 = it;    // 更新最大值
+                            } 
+                            // 情况2：当前值 > 第二大值（但 ≤ 最大值）
+                            else if (max2 == map.end() || it->second > max2->second) {
+                                max2 = it;   // 更新第二大值
+                            }
+                        }
+                        pathIndexList.push_back(max1->first);
+                        // // 初始化最大和第二大元素的迭代器
+                        // auto min1 = map.end(); // 最大值
+                        // auto min2 = map.end(); // 第二大值
+
+                        // for (auto it = map.begin(); it != map.end(); ++it) {
+                        //     // 情况1：当前值 > 最大值
+                        //     if (min1 == map.end() || it->second < min1->second) {
+                        //         min2 = min1;  // 原最大值降级为第二大值
+                        //         min1 = it;    // 更新最大值
+                        //     } 
+                        //     // 情况2：当前值 > 第二大值（但 ≤ 最大值）
+                        //     else if (min2 == map.end() || it->second < min2->second) {
+                        //         min2 = it;   // 更新第二大值
+                        //     }
+                        // }
+                        // pathIndexList.push_back(min1->first);
+                        // for (std::map<uint32_t, uint32_t, std::greater<uint32_t>>::iterator it = map.begin(); it != map.end(); it++){
+                        // // for(auto pair : map){
+                        //     uint32_t pathIndex = it->first;
+                        //     pathIndexList.push_back(pathIndex);
+                        //     count++;
+                        //     if(count==2){
+                        //         break;
+                        //     }
+                        // }
+                        // pathIndexList.push_back(max2->first);
+                        // assert(map[pathIndexList[0]] >=map[pathIndexList[1]] );
+                        //随机一个路径
+                        uint32_t tempIndex = getRand(0,pathList.size()-1);
+                        while(std::find(pathIndexList.begin(), pathIndexList.end(), tempIndex)!=pathIndexList.end()){
+                            tempIndex = getRand(0,pathList.size()-1);
+                        }
+                        pathIndexList.push_back(tempIndex);
+                        while(std::find(pathIndexList.begin(), pathIndexList.end(), tempIndex)!=pathIndexList.end()){
+                            tempIndex = getRand(0,pathList.size()-1);
+                        }
+                        pathIndexList.push_back(tempIndex);
+                    }
+                }
             }
             // for(uint32_t index = 0; index< pathList.size(); index++){
             for(uint32_t a = 0;a<pathIndexList.size();a++){
-                uint32_t index = pathIndexList[(a + robinIndex)% pathIndexList.size()];
+                uint32_t index = pathIndexList[(a + 1)% pathIndexList.size()];
                 Ptr<NetworkPath> path = pathList[index];
                 // Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
                 std::string idleKey = path->getIdleKey(wqe->src,dstTorId,path->id);
@@ -655,6 +720,21 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // wqe->print();
                 // cout<<" total_WQE_num = "<<network->totalWQENum<<" path_target = "<<path_target->id<<" ct_target = "<<ct_target<<"\n";
                 // path_target->idleStartTime = ct_target;
+                if(selectedPathCount.find(dstTorId) == selectedPathCount.end()){
+                    std::map<uint32_t,uint32_t,std::greater<uint32_t>> map;
+                    map[targetIndex] = 1;
+                    selectedPathCount[dstTorId] = map;
+                }else{
+                    std::map<uint32_t,uint32_t,std::greater<uint32_t>>& map = selectedPathCount[dstTorId];
+                    if(map.find(targetIndex)==map.end()){
+                        map.insert(std::make_pair(targetIndex,1));
+                    }else{
+                        uint32_t targetIndexCount = map[targetIndex];
+                        map.erase(targetIndex);
+                        map.insert(std::make_pair(targetIndex,targetIndexCount+1));
+                        // std::cout<<map[targetIndex]<<"\n";
+                    }
+                }
                 std::string idleKey = path_target->getIdleKey(wqe->src,dstTorId,path_target->id);
                 path_target->idleStartTime[idleKey] = ct_target;
                 network->robinMap[key]  = targetIndex + 1;

@@ -36,6 +36,7 @@ namespace ns3 {
    double UtilityFunction::compute(uint32_t size, uint32_t carryTime){
     // double value =0.5*weight + 0.5 * weight/(1+ exp( k * completionTime - k*deadLine - ln ));
     double value = k  * carryTime + (size<10000?10000:size) * 10;
+    // double value = k  * carryTime + (size<1048?1048:size) ;
         return value;
    }
 

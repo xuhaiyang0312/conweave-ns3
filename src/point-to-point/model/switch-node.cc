@@ -253,7 +253,7 @@ void SwitchNode::UpdateTorTable(uint32_t hostNodeId, uint32_t flow_id, uint32_t 
     // }
 }
 
-void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen){
+void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t queueLen, uint32_t totalQueueLen){
     FlowPacketStampTime flowPacketStampTime;
     flowPacketStampTime.flow_id = pktType;
     flowPacketStampTime.totalPktSize = pktSize;
@@ -283,7 +283,7 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
         pktTable.insert(flowPacketStampTime);
         m_pktTable.insert(std::make_pair(pktType, pktTable));
         if(pktType!=0){
-            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen);
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen,totalQueueLen);
         }
     }else{
         // 外层存在 pktType：直接操作内层 map 的引用
@@ -292,14 +292,14 @@ void SwitchNode::UpdatePktTable(uint32_t pktType, std::uint32_t enqueueTime, uin
         auto& pktTable = it->second; // 使用引用避免拷贝-
         pktTable.insert(flowPacketStampTime);
         if(pktType!=0){
-            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen);
+            pktTable.updateAve(enqueueTime,dequeueTime,pktSize,linkRate,queueLen,totalQueueLen);
         }
 
     }
     
 }
 
-void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t linkRate, uint32_t queueLen){
+void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pktSize, uint32_t linkRate, uint32_t queueLen, uint32_t totalQueueLen){
     if(count_latency == 0){
         ave_tp = linkRate;
         begin_tp = dequeueTime;
@@ -319,6 +319,8 @@ void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pk
     count_latency++;
     end_tp = dequeueTime;
     count_latency ++;
+    queueLen = queueLen;
+    totalQueueLen = totalQueueLen;
 }
 // 打印 m_torTable 的内容
 // void SwitchNode::PrintTorTable() const {
@@ -552,7 +554,15 @@ uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktNum)
         //     return 0;
         // }
         // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
-        uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(5000)).GetTimeStep(), pktNum);
+        // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(5000)).GetTimeStep(), pktNum);
+        uint32_t queueLen = pktTable.getQueueLen();
+        uint32_t totalQueueLen = pktTable.getTotalQueueLen();
+        uint32_t latency = 0;
+        if(totalQueueLen == 0){
+            latency = (queueLen + pktNum) / ( 100.0 );
+        }else{
+            latency = (queueLen + pktNum) / ( 100.0 * (queueLen + pktNum)/totalQueueLen);
+        }
         return latency;
     }
 }
@@ -939,5 +949,12 @@ uint32_t PktTable::getLatency(uint32_t minTime, uint32_t pktNum) {
         }
         return (end_tp == begin_tp? 100 : (totalPktSize )/double(end_tp - begin_tp) * 8);
         // return ave_tp;
+    }
+
+    uint32_t PktTable:: getQueueLen(){
+        return queueLen;
+    }
+    uint32_t PktTable:: getTotalQueueLen(){
+        return totalQueueLen;
     }
 } /* namespace ns3 */

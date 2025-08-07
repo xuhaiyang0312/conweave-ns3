@@ -44,7 +44,8 @@ public:
     bool Cflag;
     bool needTimeSlot; //是否需要下一轮timeSlot
     std::set<uint32_t> needTimeSlotSet; //是否需要下一轮timeSlot
-    std::map<uint32_t,std::set<uint32_t>> selectedPath; // <dst, {pathIndex1,pathIndex2,...}>
+    std::map<uint32_t,std::vector<uint32_t>> selectedPath; // <dst, {pathIndex1,pathIndex2,...}>
+    std::map<uint32_t,std::map<uint32_t,uint32_t,std::greater<uint32_t>>> selectedPathCount; // <dst, <pathIndex,count>>
     // 构造函数
     ScheduleRDMA();
     static TypeId GetTypeId (void);
