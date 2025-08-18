@@ -49,6 +49,8 @@ class PktTable {
         uint32_t getAveLatency();
         uint32_t getQueueLen();
         uint32_t getTotalQueueLen();
+        void setQueueLen(uint32_t len);
+        void setTotalQueueLen(uint32_t len);
         double getAveTP();
         std::multimap<uint32_t, FlowPacketStampTime, std::greater<uint32_t>> GetFlowMap() {
             return flowMap;

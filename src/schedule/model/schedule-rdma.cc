@@ -296,10 +296,11 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     needTimeSlot = false;
     bool newWQE = false;
     std::vector<Ptr<WQE>> finishedWQEList;
-    if(round == 0){
+    // if(round == 0){
         for(auto wqe : WQEs){
             if(Simulator::Now().GetNanoSeconds() >= wqe->arrivalTime){
-                arrivedWQEs.push_back(wqe);
+                // arrivedWQEs.push_back(wqe);
+                addArrivedWQE(wqe);
                 auto it = remove(WQEs.begin(), WQEs.end(), wqe); 
                 WQEs.erase(it);
                 newWQE = true;
@@ -307,7 +308,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 break;
             }
         }
-    }
+    // }
 
     // if(!newWQE && !Cflag){
     //     // cout<<"没有任务到达，资源回收，返回空\n";
@@ -317,7 +318,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     Cflag = false;
     if(arrivedWQEs.empty()){
         //没有任务到达，返回空集合
-        // curRound = 0;
+        curRound = 0;
         return finishedWQEList;
     }
     if(C == 0){
@@ -326,6 +327,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     }
     vector<Ptr<WQE>> curWQEList = arrivedWQEs;
     std::map<std::string,uint32_t> carryTimeMap;
+    std::map<uint32_t,uint32_t> loadMap;
     // for(uint32_t i = 0;i<buckets.size();i++){ 
     //   std::cout<<"\n ===== Round "<< i <<" ===== \n";
     //   std::vector<Ptr<WQE>> list = buckets[i];
@@ -349,15 +351,25 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     //遍历可选的路径，计算单位时间最短效用函数
     double f_max = 0.0;
     uint32_t realPktSize = Settings::packet_payload + 48;
-    for(uint32_t i = 0; i <arrivedWQEs.size(); i++){
-        Ptr<WQE> wqe = arrivedWQEs[i];
-        if(round == 0 ){
-            needTimeSlotSet.insert(wqe->id);
-        }else{
-            if(needTimeSlotSet.find(wqe->id) == needTimeSlotSet.end()){
+    for(auto it = arrivedWQEMap.begin();it!=arrivedWQEMap.end();it++){
+        // uint32_t dstTorId = it->first;
+        std::multimap<uint32_t, ns3::Ptr<ns3::WQE>, std::greater<uint32_t>> wqeMap = it->second;
+        // for(auto itt = wqeMap.begin();itt!=wqeMap.end();itt++){
+            // Ptr<WQE> wqe = itt->second;
+            if(wqeMap.size()==0){
                 continue;
             }
-        }
+            Ptr<WQE> wqe = wqeMap.begin()->second;
+        // }
+    // for(uint32_t i = 0; i <arrivedWQEs.size(); i++){
+        // Ptr<WQE> wqe = arrivedWQEs[i];
+        // if(round == 0 ){
+        //     needTimeSlotSet.insert(wqe->id);
+        // }else{
+        //     if(needTimeSlotSet.find(wqe->id) == needTimeSlotSet.end()){
+        //         continue;
+        //     }
+        // }
 
         uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
         uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
@@ -372,7 +384,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
         double dstTorRate = DynamicCast<QbbNetDevice>(dstNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
         Ptr<SwitchNode> srcTorNode = DynamicCast<SwitchNode>(nodeMap[srcTorId]);
         Ptr<SwitchNode> dstTorNode = DynamicCast<SwitchNode>(nodeMap[dstTorId]);
-        uint32_t pktType = wqe->pg;//数据报
+        // uint32_t pktType = wqe->pg;//数据报
         // if(wqe->id == 1476){
         //     std::cout<<"123\n";
         // }
@@ -403,16 +415,17 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 uint32_t latency = 0;
                 Ptr<NetworkPath> path = pair.second;
                 std::string idleKey = path->getIdleKey(wqe->src,dstTorId,path->id);
-                if(!path->isValiable(idleKey)){
-                    continue;
-                }
+                // if(!path->isValiable(idleKey)){
+                    // continue;
+                // }
                 uint32_t pathId = path->id;
                 std::vector<double> bwVec;
                 Ptr<SwitchNode> curNode = srcTorNode;
-                
+                Ptr<Node> lastNode = srcNode;
                 // uint32_t torLatency = curNode->GetTorDelay(wqe->src,wqe->size);
                 // latency +=torLatency;
                 for(uint32_t k = 0 ;k<5;k++){
+                    uint32_t pktType = Settings::nbr2id[curNode->GetId()][lastNode->GetId()];//inDev
                     if(curNode->GetId() == dstTorNode->GetId()){
                         //获取目的地和其Tor之间的带宽
                         // double dstTorRate = DynamicCast<QbbNetDevice>(nextNode->GetDevice(1))->GetDataRate().GetBitRate()/ 1000000000;
@@ -435,13 +448,14 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                     Ptr<QbbChannel> channel = DynamicCast<QbbChannel>(dev->GetChannel());
                     uint32_t rate = dev->GetDataRate().GetBitRate()/ 1000000000;
                     bwVec.push_back(rate);//每条链路的带宽 bit / ns
-                    latency += (std::ceil(double(realPktSize * 8) / rate));
+                    // latency += (std::ceil(double(realPktSize * 8) / rate));
                     Ptr<NetDevice> devChannel =   (channel->GetDevice(0));
                     if(devChannel == dev ){
                         devChannel =   channel->GetDevice(1);
                     }
                     Ptr<SwitchNode> nextNode = DynamicCast<SwitchNode>(devChannel ->GetNode());
                     // std::cout<<curNode->GetId()<<" --> "<<nextNode->GetId ()<<"\n";
+                    lastNode = curNode;
                     curNode = nextNode;
 
                 }
@@ -463,9 +477,9 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // for(auto velocity : bwVec){
                 //     latency += (std::ceil(double(realPkySize * 8) / velocity));
                 // }
-                latency += (std::ceil(double(realPktSize * 8) / hostTorRate));
-                latency += (std::ceil(double(realPktSize * 8) / dstTorRate));
-                latency += (path->delay ) * (path->hopNum + 2);
+                // latency += (std::ceil(double(realPktSize * 8) / hostTorRate));
+                // latency += (std::ceil(double(realPktSize * 8) / dstTorRate));
+                // latency += (path->delay ) * (path->hopNum + 2);
                 
                 // double tp = *min_element(bwVec.begin(),bwVec.end());
                 
@@ -474,7 +488,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // }
                 // uint32_t carryTime = max(uint32_t(ceil(wqe->size / tp)) , latency);
                 // uint32_t carryTime = (uint32_t(ceil(wqe->size / tp)) + latency);
-                uint32_t carryTime = latency;
+                uint32_t carryTime = (latency==0?1:latency);
 
                 carryTime = keep_highest_decimal_digit(carryTime);
 
@@ -497,14 +511,17 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // // uint32_t ct = st + carryTime;
                 // uint32_t ct = st + carryTime;
                 
-                std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(wqe->dst)+","+std::to_string(pathId);
+                std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(dstTorId)+","+std::to_string(pathId);
 
                 carryTimeMap[carryTimeKey] = carryTime;
+                // uint32_t load = path->getLoad(idleKey);
+                // loadMap[pathId] = load;
                 // if(carryTime<carryTime_min){
                 //     carryTime_min = carryTime;
                 // }
                 // double f = uf->compute(wqe->weight,wqe->deadLine,ct) / carryTime;
-                double f = uf->compute(wqe->size,ct -  wqe->arrivalTime) / carryTime;
+                // double f = uf->compute(wqe->size,ct -  wqe->arrivalTime) / carryTime;
+                double f = uf->compute(wqe->size,carryTime) / carryTime;
                 // double f = uf->compute(wqe->size,ct -  wqe->lastScheduleTime) / carryTime;
                 if(f_max<f){
                     f_max = f;
@@ -512,6 +529,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
             }
 
         }
+    // }
     }
     double lambda = std::max(1 +f_max,2.0);
     //计算A_3的approximation rate   gamma = 2 log lambda
@@ -521,7 +539,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     // cout<<Simulator::Now()<<" f_J = "<<f_J << "  f_min = "<<f_min<<" lambda ="<<lambda <<"\n";
     // std::vector<std::vector<Ptr<WQE>>> buckets = ScheduleUtils::splitWQE(arrivedWQEs,roundMax);
     
-    uint32_t C_count = 0; //同一个round里的wqe共享一个price
+    // uint32_t C_count = 0; //同一个round里的wqe共享一个price
     // cout<<" ===== Round "<<i<<" ===== \n";
     // if(C<=C_count){
     //     break;
@@ -539,12 +557,18 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
     // if(network->totalWQENum >=C){
     //     break;
     // }
-    double price = pow(lambda, double(Capacity - C) / double(Capacity));
+    // double price = pow(lambda, double(Capacity - C) / double(Capacity));
     // cout<<Simulator::Now()<<": Round "<<round<<" price = pow("<< lambda <<","<<Capacity +C_count- C<<" / "<<Capacity <<") = "<<price<< " Scheduled_WQE_num = "<<network->totalWQENum<<"\n";
-    uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,round)*1000; //微秒级调度
+    // uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,round)*1000; //微秒级调度
     // cout<<Simulator::Now()<<": Round "<<curRound<<" price = pow("<< lambda <<","<<Capacity +C_count- C<<" / "<<Capacity <<") = "<<price<< " Scheduled_WQE_num = "<<network->totalWQENum<<"\n";
-    // uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,curRound)*1000; //微秒级调度
-    for(uint32_t k = 0; k <curWQEList.size(); k++){
+    uint32_t timeSlot_max = Simulator::Now().GetNanoSeconds()+(intervalNum) * pow(2,curRound)*1000; //微秒级调度
+    for(auto it = arrivedWQEMap.begin();it!=arrivedWQEMap.end();it++){
+        // uint32_t dstTorId = it->first;
+        std::multimap<uint32_t, ns3::Ptr<ns3::WQE>, std::greater<uint32_t>> wqeMap = it->second;
+        std::set<uint32_t> unPathList; //不可用的路径列表
+        for(auto itt = wqeMap.begin();itt!=wqeMap.end();itt++){
+            Ptr<WQE> wqe = itt->second;
+    // for(uint32_t k = 0; k <curWQEList.size(); k++){
         // cout<<" ===== WQE "<<curWQEList[k]->id<<" / "<<intervalNum<<" ===== \n";
         // curWQEList[k]->print();
         double mu_max = 0.0;
@@ -552,7 +576,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
         //     break;
         // }
         Ptr<NetworkPath> path_target;
-        Ptr<WQE> wqe = curWQEList[k];
+        // Ptr<WQE> wqe = curWQEList[k];
         uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
         uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
         
@@ -569,6 +593,9 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
             uint32_t st_target = timeSlot_max;
             uint32_t targetIndex = 0;
             std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
+            if(pathList.size()>1 && pathList.size()  == unPathList.size()){
+                break;
+            }
             // uint32_t robinIndex = getRand(0,pathList.size()-1);
             uint32_t robinIndex = 0;
             if(network->robinMap.find(key) != network->robinMap.end()){
@@ -663,11 +690,18 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
             for(uint32_t a = 0;a<pathIndexList.size();a++){
                 uint32_t index = pathIndexList[(a + 1)% pathIndexList.size()];
                 Ptr<NetworkPath> path = pathList[index];
-                // Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
-                std::string idleKey = path->getIdleKey(wqe->src,dstTorId,path->id);
-                if(!path->isValiable(idleKey)){
+                if(unPathList.find(path->id)!=unPathList.end()){
                     continue;
                 }
+                // Ptr<NetworkPath> path = pathList[(index + robinIndex)% pathList.size()];
+                std::string idleKey = path->getIdleKey(wqe->src,dstTorId,path->id);
+                // if(!path->isValiable(idleKey)){
+                    // continue;
+                // }
+                uint32_t load = path->getLoad(idleKey);
+                // assert(loadMap.find(path->id)!=loadMap.end());
+                // uint32_t load = loadMap[path->id];
+                double price = pow(lambda, double(load) / double(Capacity));
                 // auto &pair : pathList(qIndex + m_rrlast) % qCnt
                 // Ptr<NetworkPath> path = pair.second;
                 // double v = path->velocity;
@@ -684,7 +718,7 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 // carryTime += (std::ceil(double(wqe->size * 8) / hostTorRate));
                 // carryTime += (std::ceil(double(wqe->size * 8) / dstTorRate));
                 // carryTime += (path->delay ) * path->hopNum;
-                std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(wqe->dst)+","+std::to_string(path->id);
+                std::string carryTimeKey = std::to_string(wqe->src)+","+std::to_string(dstTorId)+","+std::to_string(path->id);
                 uint32_t carryTime = carryTimeMap[carryTimeKey];
                 uint32_t idleTime = getIdleStartTime(wqe,path);
                 // uint32_t st = std::max(idleTime,wqe->arrivalTime);
@@ -700,9 +734,11 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                     needTimeSlot = false;
                     needTimeSlotSet.erase(wqe->id);
                 }
-                double cost = (ct - st) * price;
+                // double cost = (ct - st) * price;
+                double cost = carryTime * price;
                 // double ufv = uf->compute(wqe->weight,wqe->deadLine,ct);
-                double ufv = uf->compute(wqe->size,ct - wqe->arrivalTime);
+                // double ufv = uf->compute(wqe->size,ct - wqe->arrivalTime);
+                double ufv = uf->compute(wqe->size,carryTime);
                 // double ufv = uf->compute(wqe->size,ct - wqe->lastScheduleTime);
                 double mu = ufv - cost;
                 if(mu > 0){
@@ -713,6 +749,8 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                         st_target = st;
                         targetIndex = index;
                     }
+                }else{
+                    unPathList.insert(path->id);
                 }
             }
             if(mu_max > 0){
@@ -743,26 +781,28 @@ std::vector<Ptr<WQE>> ScheduleRDMA::RoundbyRound(uint32_t round){
                 wqe->startTime = st_target;
                 wqe->completionTime = ct_target;
                 wqe->targetPath = path_target;
-                C_count++;
-                if(C<=C_count){
-                    break;
-                }
+                // C_count++;
+                // if(C<=C_count){
+                //     break;
+                // }
                 path_target->increaseLoad(idleKey); 
             }
         }
         wqe->lastScheduleTime = Simulator::Now().GetTimeStep();
     }
+}
     // }
-    CDecrement(C_count);
-    // curRound = (curRound+1)%roundMax;
+    // CDecrement(C_count);
+    curRound = (curRound+1)%roundMax;
     // std::sort(finishedWQEList.begin(), finishedWQEList.end(),
     //     [](const Ptr<WQE>& a, const Ptr<WQE>& b) {
     //         return a->startTime < b->startTime; // 按 startTime 升序
     //     }
     // );
     for(auto wqe : finishedWQEList){
-        auto it = remove(arrivedWQEs.begin(), arrivedWQEs.end(), wqe); 
-        arrivedWQEs.erase(it); //下次不会再调度到这个任务
+        // auto it = remove(arrivedWQEs.begin(), arrivedWQEs.end(), wqe); 
+        // arrivedWQEs.erase(it); //下次不会再调度到这个任务
+        deleteArrivedWQE(wqe);
         finishedWQEs.push_back(wqe);
         // network->robinMap[key] = targetIndex+1;
         // network->totalWQENum ++;
@@ -785,48 +825,49 @@ std::vector<Ptr<WQE>> ScheduleRDMA::FCFS_ECMP(){
             break;
         }
     }
-    if(!newWQE && !Cflag){
-        // cout<<"没有任务到达，资源回收，返回空\n";
-        return finishedWQEList;
-    }
-    Cflag = false;
+    // if(!newWQE && !Cflag){
+    //     // cout<<"没有任务到达，资源回收，返回空\n";
+    //     return finishedWQEList;
+    // }
+    // Cflag = false;
 
     for(auto wqe : arrivedWQEs){
-        if(C >0){
-            Ptr<NetworkPath> path_target;
-            uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
-            uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
-            
-            uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
-            uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
-            // std::string key = network->getPathKey(srcTorId,dstTorId);
-            std::string key = network->getPathKey(srcTorId,dstTorId);
-            
+        Ptr<NetworkPath> path_target;
 
-            // std::string robinKey = network->getPathKey(wqe->src,dstTorId);
-            // uint32_t robinIndex = network->robinMap[robinKey];
-            std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
-            
-            buf.u32[0] = srcIp;
-            buf.u32[1] = dstIp;
-            uint32_t hashVal = EcmpHash(buf.u8,8,wqe->src);
-            uint32_t idx = hashVal % pathList.size();
+        uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
+        uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
+        
+        uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+        uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+        // std::string key = network->getPathKey(srcTorId,dstTorId);
+        std::string key = network->getPathKey(srcTorId,dstTorId);
+
+        // std::string robinKey = network->getPathKey(wqe->src,dstTorId);
+        // uint32_t robinIndex = network->robinMap[robinKey];
+        std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
+        
+        buf.u32[0] = srcIp;
+        buf.u32[1] = dstIp;
+        uint32_t hashVal = EcmpHash(buf.u8,8,wqe->id);
+        // uint32_t hashVal = EcmpHash(buf.u8,8,dstTorId);
+        uint32_t idx = hashVal % pathList.size();
 
 
-            // path_target = pathList[(robinIndex)% pathList.size()];
-            path_target = pathList[idx];
-            // network->robinMap[robinKey] ++;
-
-            // cout<<"("<< Capacity - C <<"/"<<Capacity<<")"<<" total_WQE_num = "<<network->totalWQENum<<"\n";
-            wqe->startTime = Simulator::Now().GetTimeStep();
-            wqe->state = 1;
-            network->totalWQENum ++;
-            finishedWQEList.push_back(wqe);
-            CDecrement(1);
-            wqe->targetPath = path_target;
-        }else{
-            wqe->lastScheduleTime = Simulator::Now().GetTimeStep();
+        // path_target = pathList[(robinIndex)% pathList.size()];
+        path_target = pathList[idx];
+        // network->robinMap[robinKey] ++;
+        std::string idleKey = path_target->getIdleKey(wqe->src,dstTorId,path_target->id);
+        uint32_t load = path_target->getLoad(idleKey);
+        if(load >= Capacity){
+            continue;
         }
+        // cout<<"("<< Capacity - C <<"/"<<Capacity<<")"<<" total_WQE_num = "<<network->totalWQENum<<"\n";
+        wqe->startTime = Simulator::Now().GetTimeStep();
+        wqe->state = 1;
+        network->totalWQENum ++;
+        finishedWQEList.push_back(wqe);
+        path_target->increaseLoad(idleKey);
+        wqe->targetPath = path_target;
     }
 
     // std::sort(finishedWQEList.begin(), finishedWQEList.end(),
@@ -845,64 +886,67 @@ std::vector<Ptr<WQE>> ScheduleRDMA::FCFS_ECMP(){
 
 std::vector<Ptr<WQE>> ScheduleRDMA::FCFS_RoundRobin(){
     std::vector<Ptr<WQE>> finishedWQEList;
-    bool newWQE = false;
+    // bool newWQE = false;
     for(auto wqe : WQEs){
         if(Simulator::Now().GetNanoSeconds() >= wqe->arrivalTime){
             arrivedWQEs.push_back(wqe);
             auto it = remove(WQEs.begin(), WQEs.end(), wqe); 
             WQEs.erase(it);
-            newWQE = true;
+            // newWQE = true;
         }else{
             break;
         }
     }
-    if(!newWQE && !Cflag){
-        // cout<<"没有任务到达，资源回收，返回空\n";
-        return finishedWQEList;
-    }
-    Cflag = false;
+    // if(!newWQE && !Cflag){
+    //     // cout<<"没有任务到达，资源回收，返回空\n";
+    //     return finishedWQEList;
+    // }
+    // Cflag = false;
 
     for(auto wqe : arrivedWQEs){
-        if(C >0){
-            Ptr<NetworkPath> path_target;
-            uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
-            uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
-            
-            uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
-            uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
-            // std::string key = network->getPathKey(srcTorId,dstTorId);
-            std::string key = network->getPathKey(srcTorId,dstTorId);
-            
+        Ptr<NetworkPath> path_target;
+        uint32_t srcIp = Settings::hostId2IpMap[wqe->src];
+        uint32_t srcTorId = Settings::hostIp2SwitchId[srcIp];
+        
+        uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+        uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+        // std::string key = network->getPathKey(srcTorId,dstTorId);
+        std::string key = network->getPathKey(srcTorId,dstTorId);
+        
 
-            std::string robinKey = network->getPathKey(wqe->src,wqe->dst);
-            std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
-            if(network->robinMap.find(robinKey) == network->robinMap.end()){
-                network->robinMap[robinKey] = getRand(0,pathList.size()-1);
-                // network->robinMap[robinKey] = 0;
-            }
-            uint32_t robinIndex = network->robinMap[robinKey];
-            // buf.u32[0] = srcIp;
-            // buf.u32[1] = dstIp;
-            // uint32_t hashVal = EcmpHash(buf.u8,8,wqe->src);
-            // uint32_t idx = hashVal % pathList.size();
-
-
-            path_target = pathList[(robinIndex)% pathList.size()];
-            // path_target = pathList[robinIndex];
-            // network->robinMap[robinKey] ++;
-            network->robinMap[robinKey] = (robinIndex+1)% pathList.size();
-
-            // cout<<"("<< Capacity - C <<"/"<<Capacity<<")"<<" total_WQE_num = "<<network->totalWQENum<<"\n";
-            wqe->startTime = Simulator::Now().GetTimeStep();
-            wqe->state = 1;
-            network->totalWQENum ++;
-            finishedWQEList.push_back(wqe);
-            CDecrement(1);
-            wqe->targetPath = path_target;
-        }else{
-            wqe->lastScheduleTime = Simulator::Now().GetTimeStep();
+        std::string robinKey = network->getPathKey(wqe->src,wqe->dst);
+        std::vector<Ptr<NetworkPath>> pathList = network->pathListMap[key];
+        if(network->robinMap.find(robinKey) == network->robinMap.end()){
+            network->robinMap[robinKey] = getRand(0,pathList.size()-1);
+            // network->robinMap[robinKey] = 0;
         }
-    }
+        uint32_t robinIndex = network->robinMap[robinKey];
+        // buf.u32[0] = srcIp;
+        // buf.u32[1] = dstIp;
+        // uint32_t hashVal = EcmpHash(buf.u8,8,wqe->src);
+        // uint32_t idx = hashVal % pathList.size();
+
+
+        path_target = pathList[(robinIndex)% pathList.size()];
+        network->robinMap[robinKey] = (robinIndex+1)% pathList.size();
+        std::string idleKey = path_target->getIdleKey(wqe->src,dstTorId,path_target->id);
+        uint32_t load = path_target->getLoad(idleKey);
+        if(load >= Capacity){
+            continue;
+        }
+        // path_target = pathList[robinIndex];
+        // network->robinMap[robinKey] ++;
+        
+
+        // cout<<"("<< Capacity - C <<"/"<<Capacity<<")"<<" total_WQE_num = "<<network->totalWQENum<<"\n";
+        wqe->startTime = Simulator::Now().GetTimeStep();
+        wqe->state = 1;
+        network->totalWQENum ++;
+        finishedWQEList.push_back(wqe);
+        // CDecrement(1);
+        path_target->increaseLoad(idleKey);
+        wqe->targetPath = path_target;
+}
 
     // std::sort(finishedWQEList.begin(), finishedWQEList.end(),
     // [](const Ptr<WQE>& a, const Ptr<WQE>& b) {
@@ -922,21 +966,21 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule(){
     switch (schedulePolicy)
     {
     case 0:
-        needTimeSlot = true;
-        needTimeSlotSet.clear();
-        // Round-by-Round
-        for(uint32_t round = 0;round<roundMax && needTimeSlot ;round++){
-            std::vector<Ptr<WQE>> list =  RoundbyRound(round);
-            for(auto wqe: list){
-                finishedWQEList.push_back(wqe);
-            }
-            if(arrivedWQEs.empty()){
-                break;
-            }
-        }
-        return finishedWQEList;
+        // needTimeSlot = true;
+        // needTimeSlotSet.clear();
+        //// Round-by-Round
+        // for(uint32_t round = 0;round<roundMax && needTimeSlot ;round++){
+        //     std::vector<Ptr<WQE>> list =  RoundbyRound(round);
+        //     for(auto wqe: list){
+        //         finishedWQEList.push_back(wqe);
+        //     }
+        //     if(arrivedWQEs.empty()){
+        //         break;
+        //     }
+        // }
+        // return finishedWQEList;
         
-        // finishedWQEList =  RoundbyRound(1);
+        finishedWQEList =  RoundbyRound(1);
         return finishedWQEList;
         break;
     case 1:
@@ -993,4 +1037,32 @@ std::vector<Ptr<WQE>> ScheduleRDMA::schedule(){
             
     //     }
     // }
+    void ScheduleRDMA::addArrivedWQE(Ptr<WQE> wqe){
+        arrivedWQEs.push_back(wqe);
+        uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+        uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+        if(arrivedWQEMap.find(dstTorId) == arrivedWQEMap.end()){
+            std::multimap<uint32_t,Ptr<WQE>,std::greater<uint32_t>> map;
+            map.insert(std::make_pair(wqe->size,wqe));
+            arrivedWQEMap[dstTorId] = map;
+        }else{
+            std::multimap<uint32_t,Ptr<WQE>,std::greater<uint32_t>>& map = arrivedWQEMap[dstTorId];
+            map.insert(std::make_pair(wqe->size,wqe));
+        }
+    }
+
+    void ScheduleRDMA::deleteArrivedWQE(Ptr<WQE> wqe){
+        auto it = remove(arrivedWQEs.begin(), arrivedWQEs.end(), wqe); 
+        arrivedWQEs.erase(it);
+        uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
+        uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
+        assert(arrivedWQEMap.find(dstTorId) != arrivedWQEMap.end());
+        std::multimap<uint32_t,Ptr<WQE>,std::greater<uint32_t>>& map = arrivedWQEMap[dstTorId];
+        auto inner_iter = std::find_if(map.begin(), map.end(), 
+        [&wqe](const std::pair<const uint32_t, Ptr<WQE>>& kv) { return kv.second == wqe; });
+        assert(inner_iter != map.end());
+        if (inner_iter != map.end()) {
+            map.erase(inner_iter); // 删除特定元素
+        }
+    }
 }

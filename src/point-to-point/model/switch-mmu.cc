@@ -339,7 +339,8 @@ void SwitchMmu::GetPauseClasses(uint32_t port, uint32_t qIndex, bool pClasses[])
             // m_pg_shared_alpha_cell*((double)m_buffer_cell_limit_sp -
             // m_usedIngressSPBytes[GetIngressSP(port, qIndex)]) + m_pg_min_cell+m_port_min_cell <<
             // std::endl;
-
+            // std::cout<<(double)m_usedIngressPGBytes[port][i] - m_pg_min_cell - m_port_min_cell<<" > " <<m_pg_shared_alpha_cell * ((double)m_buffer_cell_limit_sp -
+            // m_usedIngressSPBytes[GetIngressSP(port, qIndex)])<<"\n";
             if ((double)m_usedIngressPGBytes[port][i] - m_pg_min_cell - m_port_min_cell >
                     m_pg_shared_alpha_cell * ((double)m_buffer_cell_limit_sp -
                                               m_usedIngressSPBytes[GetIngressSP(port, qIndex)]) ||
@@ -461,6 +462,13 @@ void SwitchMmu::SetBroadcomParams(
 }
 
 uint32_t SwitchMmu::GetUsedBufferTotal() { return m_usedTotalBytes; }
+uint32_t SwitchMmu::GetUsedPortBytes(uint32_t port) { return m_usedIngressPortBytes[port]; }
+uint32_t SwitchMmu::GetUsedPortNum() {
+    auto end = m_usedIngressPortBytes + 128; // 计算结束指针
+    auto non_zero_count = std::count_if(m_usedIngressPortBytes, end, 
+        [](uint32_t x) { return x != 0; });
+    return non_zero_count;
+}
 
 void SwitchMmu::SetDynamicThreshold(bool v) {
     m_dynamicth = v;

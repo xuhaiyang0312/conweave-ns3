@@ -68,6 +68,13 @@ namespace ns3 {
         return false;
     }
 
+    uint32_t NetworkPath::getLoad(std::string idleKey){
+        if(load.find(idleKey) == load.end()){
+            load[idleKey] = 0;
+        }
+        return load[idleKey];
+    }
+
     void NetworkPath::increaseLoad(std::string idleKey){
         if(load.find(idleKey) == load.end()){
             load[idleKey] = 0;

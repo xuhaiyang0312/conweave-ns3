@@ -5,5 +5,54 @@ RoundByRound :
     dynamicPath2-1: 204747193
     dynamicPath1-2: 973361288
     80load,max1,dynamicPath1-2:251306176
-RoundRobin : 224416977
+    60load,max1,dynamicPath1-2:539333899(good slow)
+    60load,899292440
+    80load,285498753
+    60load,960012188
+    60load,681214(carryTime=0 BUG fixed)
+    40load,773276755(carryTime=0 BUG fixed) 巨大流p99FCT差
+    40load,499401933(size<1000)
+    40load,333047737
+    80load,612892161 sleepTime=10us
+    80load,930840583 dynamic sleepTime m_mmu->GetUsedBufferTotal()
+    80load,393057765
+    40load,14177083 fct = ct - at
+    40load,383161929 inDev Queue
+    40load,123Round12 lat*=0.001
+    60load,916957058 lat*=0.01
+    60load,908517579 lat*=0.1
+    60load,283557822 lat*=0.001
+    80load,890890284 lat*=0.001
+ECMP : 
+    40load,311124300
+    40load,690245695
+    60load,639454082
+    80load,52532799
+    40load,197955749 fct = ct - at
+    60load,258222629 fct = ct - at
+    80load,973120658 fct = ct - at
+RoundRobin : 
+    40load,224416977
     80load,843911469
+    60load,268566960
+    80load,699868180
+    40load,567969850
+    40load,53391279 fct = ct - at
+    60load,722361493 fct = ct - at
+    80load,492701832 fct = ct - at
+IRN:
+    RoundByRound :
+        60load,638175388
+        80load,803973614
+        60load,416820831 lat*=0.001
+        80load,721268190 lat*=0.001
+    ECMP : 
+        60load,987814755
+        80load,975024979
+        60load,160802108 fct = ct - at
+        80load,727231176 fct = ct - at
+    RoundRobin : 
+        60load,773520612
+        80load,415281213
+        60load,200347495 fct = ct - at
+        80load,383670348 fct = ct - at

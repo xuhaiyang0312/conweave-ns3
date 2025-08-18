@@ -319,8 +319,10 @@ void PktTable::updateAve(uint32_t enqueueTime, uint32_t dequeueTime, uint32_t pk
     count_latency++;
     end_tp = dequeueTime;
     count_latency ++;
-    queueLen = queueLen;
-    totalQueueLen = totalQueueLen;
+    // queueLen = queueLen;
+    // totalQueueLen = totalQueueLen;
+    setQueueLen(queueLen);
+    setTotalQueueLen(totalQueueLen);
 }
 // 打印 m_torTable 的内容
 // void SwitchNode::PrintTorTable() const {
@@ -555,15 +557,29 @@ uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktNum)
         // }
         // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(16320)).GetTimeStep(), pktNum);
         // uint32_t latency = pktTable.getLatency((Simulator::Now()-NanoSeconds(5000)).GetTimeStep(), pktNum);
-        uint32_t queueLen = pktTable.getQueueLen();
-        uint32_t totalQueueLen = pktTable.getTotalQueueLen();
+        // uint32_t queueLen = pktTable.getQueueLen();
+        uint32_t queueLen = m_mmu->GetUsedPortBytes(pktTypeId);
+        uint32_t portNum = m_mmu->GetUsedPortNum()+(queueLen==0?1:0);
+        if(portNum > 128){
+            portNum = 128;
+        }
+        // uint32_t totalQueueLen = pktTable.getTotalQueueLen();
+        uint32_t totalQueueLen = m_mmu->GetUsedBufferTotal();
+        // uint32_t totalQueueLen = pktTable.getTotalQueueLen();
         uint32_t latency = 0;
         if(totalQueueLen == 0){
-            latency = (queueLen + pktNum) / ( 100.0 );
+            // latency = (pktNum) / ( 12.5 );
+            latency = 0;
         }else{
-            latency = (queueLen + pktNum) / ( 100.0 * (queueLen + pktNum)/totalQueueLen);
+            // latency = (queueLen + pktNum) / ( 12.5 * (queueLen + pktNum)/(totalQueueLen));
+            // latency = double(totalQueueLen) / ( 12.5);
+            latency = double(queueLen) / ( 12.5/portNum);
+            // latency = (totalQueueLen / 100000)*(queueLen + pktNum) / ( 12.5 * (queueLen + pktNum)/totalQueueLen);
         }
-        return latency;
+        if(latency==0){
+            latency = 0;
+        }
+        return uint32_t(ceil(latency*0.001));
     }
 }
 
@@ -956,5 +972,12 @@ uint32_t PktTable::getLatency(uint32_t minTime, uint32_t pktNum) {
     }
     uint32_t PktTable:: getTotalQueueLen(){
         return totalQueueLen;
+    }
+
+    void PktTable::setQueueLen(uint32_t len){
+        queueLen = len;
+    }
+    void PktTable::setTotalQueueLen(uint32_t len){
+        totalQueueLen = len;
     }
 } /* namespace ns3 */

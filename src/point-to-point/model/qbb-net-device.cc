@@ -328,9 +328,11 @@ void QbbNetDevice::DequeueAndTransmit(void) {
             uint32_t enqueueTime = enqueueTSTag.GetEnqueueTSTag();
             uint32_t dequeueTime = Simulator::Now().GetTimeStep();
             uint32_t pkt_type = inDev;
-            uint32_t totalQueueLen = m_queue->GetNBytesTotal();
-            uint32_t queueLen = m_queue->GetNBytes(inDev);
+            // uint32_t queueLen = m_queue->GetNBytes(inDev);
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(m_node);
+            // uint32_t totalQueueLen = m_queue->GetNBytesTotal();
+            uint32_t queueLen = sw->m_mmu->GetUsedPortBytes(inDev);
+            uint32_t totalQueueLen = sw->m_mmu->GetUsedBufferTotal();
             sw->UpdatePktTable(pkt_type, enqueueTime,dequeueTime,packet->GetSize(),queueLen,totalQueueLen);
             TransmitStart(p);
             return;

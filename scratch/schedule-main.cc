@@ -508,6 +508,7 @@ void get_pfc(FILE *fout, Ptr<QbbNetDevice> dev, uint32_t type) {
     uint32_t nodeId = dev->GetNode()->GetId();
     Ptr<Node> node = nodeMap[nodeId];
     if(node->GetNodeType() == 0){
+        Ptr<ScheduleRDMA> scheduleRDMA = node->GetObject<ScheduleRDMA>();
         
     }
   // time, nodeID, nodeType, Interface's Idx, 0:resume, 1:pause
@@ -593,7 +594,8 @@ void qp_finish(FILE *fout, Ptr<RdmaQueuePair> q) {
   // fprintf(fout, "%lu QP complete\n", Simulator::Now().GetTimeStep());
   fprintf(fout, "%u %u %u %u %lu %lu %lu %lu\n", Settings::ip_to_node_id(q->sip),
           Settings::ip_to_node_id(q->dip), q->sport, q->dport, q->m_size,
-          q->startTime.GetTimeStep(), (Simulator::Now() - q->startTime).GetTimeStep(),
+        //   q->startTime.GetTimeStep(), (Simulator::Now() - q->startTime).GetTimeStep(),
+        uint64_t(wqe->arrivalTime), (Simulator::Now()).GetTimeStep()-uint64_t(wqe->arrivalTime),
           standalone_fct);
 
         double carryTime = double(wqe->completionTime - wqe->startTime);
@@ -709,7 +711,11 @@ void WQEStartSimulation(Ptr<WQE> wqe){
     // ((uint8_t *)&path)[hopCount]
     std::string str = pathRouteMap[pathRouteKey];
     const char* p = str.data();
-    fprintf(schedule_output, "%lu,%u,(%u:%u->%s->%u),%u\n", Simulator::Now().GetTimeStep(),wqe->id,wqe->targetPath->id, wqe->src,p,wqe->dst,wqe->size);
+    time_t timep;
+
+    time(&timep); //获取从1970至今过了多少秒，存入time_t类型的timep
+    // printf("%s", ctime(&timep));//用ctime将秒数转化成字符串格式，输出：Thu Feb 28 14:14:17 2019
+    fprintf(schedule_output, "%s,%lu,%u,(%u:%u->%s->%u),%u\n",ctime(&timep), Simulator::Now().GetTimeStep(),wqe->id,wqe->targetPath->id, wqe->src,p,wqe->dst,wqe->size);
     // fprintf(schedule_output, p);
     // fprintf(schedule_output, "->%u),%u,%u\n", wqe->dst,wqe->size ,wqe->targetPath->id);
     
@@ -925,6 +931,9 @@ void ScheduleSimulator(Ptr<ScheduleRDMA> scheduleRDMA) {
     if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
         // Simulator::Schedule(MicroSeconds(timeCost * 1000000), &ScheduleSimulator,scheduleRDMA);
         Simulator::Schedule(MicroSeconds(1), &ScheduleSimulator,scheduleRDMA);
+        // uint32_t sleepTime = ceil(log10(scheduleRDMA->arrivedWQEs.size()));
+        // sleepTime = sleepTime==0?1:sleepTime;
+        // Simulator::Schedule(MicroSeconds(sleepTime), &ScheduleSimulator,scheduleRDMA);
     }
 }
 
@@ -1802,7 +1811,8 @@ int main (int argc, char *argv[])
               ->GetDelay()
               .GetTimeStep();
       nbr2if[dnode][snode].bw = DynamicCast<QbbNetDevice>(d.Get(1))->GetDataRate().GetBitRate();
-
+      Settings::nbr2id[snode->GetId()][dnode->GetId()] = nbr2if[snode][dnode].idx;
+      Settings::nbr2id[dnode->GetId()][snode->GetId()] = nbr2if[dnode][snode].idx;
       // This is just to set up the connectivity between nodes. The IP addresses are useless
       char ipstring[16];
       Ipv4Address x;
@@ -1907,6 +1917,7 @@ int main (int argc, char *argv[])
   topo2bdpMap[std::string("leaf_spine_128_100G_OS2")] = 104000;  // RTT=8320
   topo2bdpMap[std::string("fat_k8_100G_OS2")] = 156000;      // RTT=12480 --> all 100G links
   topo2bdpMap[std::string("topology_40G_OS2")] = 153000; 
+  topo2bdpMap[std::string("motivation_topology")] = 104000; 
 
   // topology_file
   bool found_topo2bdpMap = false;
@@ -2344,7 +2355,7 @@ int main (int argc, char *argv[])
   }
 
   //调度算法
-  uint32_t Capacity = 500, roundMax = 30;
+  uint32_t Capacity = 10, roundMax = 30;
   schedule_output = fopen(schedule_output_file.c_str(), "w");  
 //   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(0.2,log(19));
   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(-0.1);
@@ -2425,7 +2436,6 @@ int main (int argc, char *argv[])
     network->pathList = pathList;
     network->pathNum = pathList.size();
     network->convertToMap();
-
     for (uint32_t i = 0; i < Settings::node_num; i++) {
         if (n.Get(i)->GetNodeType() == 0) {  // is server
             Ptr<ScheduleRDMA> scheduleRDMA = CreateObject<ScheduleRDMA>();
@@ -2440,6 +2450,7 @@ int main (int argc, char *argv[])
             // rdmaHw->scheduleRDMA = scheduleRDMA;
             if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
                 Simulator::Schedule(Seconds(2 + (i) * 0.00000001), &ScheduleSimulator,scheduleRDMA);
+                // Simulator::Schedule(Seconds(2), &ScheduleSimulator,scheduleRDMA);
             }
         }  
     }

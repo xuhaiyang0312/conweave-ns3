@@ -16,6 +16,7 @@ uint32_t Settings::schedule_mode = 0;
 
 std::map<uint32_t, uint32_t> Settings::hostIp2IdMap;
 std::map<uint32_t, uint32_t> Settings::hostId2IpMap;
+std::map<uint32_t, std::map<uint32_t, uint32_t>> Settings::nbr2id;
 
 /* statistics */
 uint32_t Settings::node_num = 0;

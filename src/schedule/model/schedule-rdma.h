@@ -35,6 +35,8 @@ public:
     uint32_t Capacity; //上限(固定)
     std::vector<Ptr<WQE>> finishedWQEs; //已调度的WQE(可能未完成)
     std::vector<Ptr<WQE>> arrivedWQEs; // 已经到达的WQE(可能未调度)
+    // <dstTorId,<size,WQE>> 根据size排序的arrivedWQEs
+    std::map<uint32_t,std::multimap<uint32_t,Ptr<WQE>,std::greater<uint32_t>>> arrivedWQEMap;
     std::map<std::uint32_t, Ptr<WQE>> WQEMap;
     Ptr<Node> node;
     std::unordered_map<std::uint32_t, Ptr<Node>> nodeMap;
@@ -64,6 +66,10 @@ public:
     void CDecrement(uint32_t decValue);
 
     void updateIdleTime(Ptr<WQE> wqe);
+    void addArrivedWQE(Ptr<WQE> wqe);
+    void deleteArrivedWQE(Ptr<WQE> wqe);
+    void setCongested();
+    void setResumed();
 };
 
 } // namespace ns3

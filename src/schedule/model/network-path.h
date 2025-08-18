@@ -40,6 +40,7 @@ public:
     
     std::string getIdleKey(uint32_t src, uint32_t dst, uint32_t pathId);
     bool isValiable(std::string idleKey);
+    uint32_t getLoad(std::string idleKey);
     void increaseLoad(std::string idleKey);
     void decreaseLoad(std::string idleKey);
     // 打印路径信息
