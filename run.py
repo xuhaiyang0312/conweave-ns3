@@ -15,7 +15,7 @@ import argparse
 from datetime import date
 
 # randomID
-random.seed(str(datetime.now()))
+random.seed(datetime.now())
 MAX_RAND_RANGE = 1000000000
 
 # config template
@@ -31,8 +31,7 @@ VOQ_MON_FILE mix/output/{id}/{id}_out_voq.txt
 VOQ_MON_DETAIL_FILE mix/output/{id}/{id}_out_voq_per_dst.txt
 UPLINK_MON_FILE mix/output/{id}/{id}_out_uplink.txt
 CONN_MON_FILE mix/output/{id}/{id}_out_conn.txt
-EST_ERROR_MON_FILE mix/output/{id}/{id}_out_est_error.txt    
-WQE_OUTPUT_FILE mix/output/{id}/{id}_out_fct.txt
+EST_ERROR_MON_FILE mix/output/{id}/{id}_out_est_error.txt
 
 QLEN_MON_START {qlen_mon_start}
 QLEN_MON_END {qlen_mon_end}
@@ -100,7 +99,6 @@ cc_modes = {
     "hpcc": 3,
     "timely": 7,
     "dctcp": 8,
-    "pcn": 2,
 }
 
 lb_modes = {
@@ -144,7 +142,7 @@ def main():
     parser.add_argument('--bw', dest="bw", action='store',
                         default='100', help="the NIC bandwidth (Gbps) (default: 100)")
     parser.add_argument('--topo', dest='topo', action='store',
-                        default='leaf_spine_128_100G_OS2', help="the name of the topology file (default: leaf_spine_128_100G_OS2)")
+                        default='leaf_spine_128_100G', help="the name of the topology file (default: leaf_spine_128_100G_OS2)")
     parser.add_argument('--cdf', dest='cdf', action='store',
                         default='AliStorage2019', help="the name of the cdf file (default: AliStorage2019)")
     parser.add_argument('--enforce_win', dest='enforce_win', action='store',
@@ -194,7 +192,7 @@ def main():
     netload = args.netload
     oversub = int(topo.replace("\n", "").split("OS")[-1].replace(".txt", ""))
     assert (int(args.netload) % oversub == 0)
-    hostload = int(args.netload) / oversub 
+    hostload = int(args.netload) / oversub
     assert (hostload > 0)
 
     # Sanity checks
@@ -381,18 +379,18 @@ def main():
     # run program
     print("Running simulation...")
     output_log = config_name.replace(".txt", ".log")
-    run_command = "./waf --run 'scratch/schedule-main {config_name}' > {output_log} 2>&1".format(
+    run_command = "./waf --run 'scratch/network-load-balance {config_name}' > {output_log} 2>&1".format(
         config_name=config_name, output_log=output_log)
     with open("./mix/.history", "a") as history:
         history.write(run_command + "\n")
         history.write(
-            "./waf --run 'scratch/schedule-main' --command-template='gdb --args %s {config_name}'\n".format(
+            "./waf --run 'scratch/network-load-balance' --command-template='gdb --args %s {config_name}'\n".format(
                 config_name=config_name)
         )
         history.write("\n")
 
     print(run_command)
-    os.system("./waf --run 'scratch/schedule-main {config_name}' > {output_log} 2>&1".format(
+    os.system("./waf --run 'scratch/network-load-balance {config_name}' > {output_log} 2>&1".format(
         config_name=config_name, output_log=output_log))
 
     ####################################################

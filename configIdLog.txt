@@ -1,58 +1,285 @@
-RoundByRound :
-    1 : 671799486
-    randomPath : 968925153
-    no load : 378777197
-    dynamicPath2-1: 204747193
-    dynamicPath1-2: 973361288
-    80load,max1,dynamicPath1-2:251306176
-    60load,max1,dynamicPath1-2:539333899(good slow)
-    60load,899292440
-    80load,285498753
-    60load,960012188
-    60load,681214(carryTime=0 BUG fixed)
-    40load,773276755(carryTime=0 BUG fixed) 巨大流p99FCT差
-    40load,499401933(size<1000)
-    40load,333047737
-    80load,612892161 sleepTime=10us
-    80load,930840583 dynamic sleepTime m_mmu->GetUsedBufferTotal()
-    80load,393057765
-    40load,14177083 fct = ct - at
-    40load,383161929 inDev Queue
-    40load,123Round12 lat*=0.001
-    60load,916957058 lat*=0.01
-    60load,908517579 lat*=0.1
-    60load,283557822 lat*=0.001
-    80load,890890284 lat*=0.001
-ECMP : 
-    40load,311124300
-    40load,690245695
-    60load,639454082
-    80load,52532799
-    40load,197955749 fct = ct - at
-    60load,258222629 fct = ct - at
-    80load,973120658 fct = ct - at
-RoundRobin : 
-    40load,224416977
-    80load,843911469
-    60load,268566960
-    80load,699868180
-    40load,567969850
-    40load,53391279 fct = ct - at
-    60load,722361493 fct = ct - at
-    80load,492701832 fct = ct - at
+DCQCN:
+    RoundByRound :
+        1 : 671799486
+        randomPath : 968925153
+        no load : 378777197
+        dynamicPath2-1: 204747193
+        dynamicPath1-2: 973361288
+        80load,max1,dynamicPath1-2:251306176
+        60load,max1,dynamicPath1-2:539333899(good slow)
+        60load,899292440
+        80load,285498753
+        60load,960012188
+        60load,681214(carryTime=0 BUG fixed)
+        40load,773276755(carryTime=0 BUG fixed) 巨大流p99FCT差
+        40load,499401933(size<1000)
+        40load,333047737
+        80load,612892161 sleepTime=10us
+        80load,930840583 dynamic sleepTime m_mmu->GetUsedBufferTotal()
+        80load,393057765
+        40load,14177083 fct = ct - at
+        40load,383161929 inDev Queue
+        40load,123Round12 lat*=0.001
+        60load,916957058 lat*=0.01
+        60load,908517579 lat*=0.1
+        60load,283557822 lat*=0.001
+        80load,890890284 lat*=0.001
+
+        40load,910476676 mu<0
+        60load,479803926 mu<0
+        80load,29372578 mu<0
+
+        80load,860878002 b = 500000
+        80load,200609081 b = 1000000
+        80load,873700440 b = 5000000
+        80load,99166778 b = 10000000
+
+        40load,747347533 b = 1000000
+        60load,897925628 b = 1000000
+
+        40load,383738926 b = 500000
+        40load,368813852 b = 100000
+        40load,273782545 b = 50000
+        40load,92642609 b = 5000000
+        40load,943175749 lat*=0.001
+        40load,376432385 b = 2000000
+        40load,634429611 b = 3000000
+
+        60load,643180897 lat*=0.001 b = 100000
+        80load,171215436 lat*=0.001 b = 100000
+
+        60load,488882221 lat*=0.01 b = 100000
+        80load,746077258 lat*=0.01 b = 100000
+
+        60load,467323569 lat*=0.005 b = 100000
+        80load,326772010 lat*=0.005 b = 100000
+
+        40load,535141978 b = 100000 cc不继承    
+        60load,681696165 b = 100000 cc不继承    
+        80load,439650262 b = 100000 cc不继承    
+        80load,326772010 lat*=0.005 b = 100000
+
+        40load,124196358 b = 100000 cc继承    
+        60load,687842752 b = 100000 cc继承      
+        80load,686787447 b = 100000 cc继承     
+
+        40load,406931894 b = 100000 cc继承    
+        60load,944613141 b = 100000 cc继承      
+        80load,663901481 b = 100000 cc继承     
+        80load,686787447 b = 100000 cc继承     
+
+        40load,329138741 b = 100000 cc继承 lat*=0.001  
+        40load,851447000 b = 100000 cc继承 lat*=0.01  
+        40load,948696530 b = 100000 cc继承 lat*=0.1 
+        80load,686787447 b = 100000 cc继承     
+
+        40load,818714583 b = 100000 cc继承 lat*=0.01
+        60load,600449747 b = 100000 cc继承 lat*=0.01
+        80load,196664244 b = 100000 cc继承 lat*=0.01
+        80load,911207543 b = 100000 cc继承 lat*=0.005
+        80load,272508343 b = 100000 cc继承 lat*=0.05
+
+        60load,633417042 b = 100000 cc继承 lat*=0.001
+        60load,997912822 b = 100000 cc继承 lat*=0.02
+
+        40load,792424270 b = 1000 us调度
+        60load,121651368 b = 1000 us调度
+        80load,886363 b = 1000 us调度
+        80load,528584124 b = 500 us调度
+        60load,15585263 b = 500 us调度
+        80load,297433025 b = 200 us调度
+        40load,340034846 b = 500 us调度
+        60load,685243899 b = 200 us调度
+
+        60load,681218528 b = 1000 us调度
+        80load,275194329 b = 1000 us调度
+        60load,759095893 b = 2000 us调度
+        80load,554286401 b = 2000 us调度
+
+        40load,900786230 b = 2000 us调度
+        40load,89309703 b = 4000 us调度
+
+        80load,848549361 b = 2000 ct = carryTime*1000 curRound=3
+    ECMP : 
+        40load,311124300
+        40load,690245695
+        60load,639454082
+        80load,52532799
+        40load,197955749 fct = ct - at
+        60load,258222629 fct = ct - at
+        80load,973120658 fct = ct - at
+        40load,385302743 cc不继承  
+        60load,982887782 cc不继承  
+        80load,881897301 cc不继承  
+
+        40load,558341662 cc继承  
+        60load,526699582 cc继承  
+        80load,134526251 cc继承  
+
+        80load,383909457 credit 
+        40load,317483274 credit 
+    RoundRobin : 
+        40load,224416977
+        80load,843911469
+        60load,268566960
+        80load,699868180
+        40load,567969850
+        40load,53391279 fct = ct - at
+        60load,722361493 fct = ct - at
+        80load,492701832 fct = ct - at
+        40load,633721279 cc不继承 
+        60load,544170762 cc不继承 
+        80load,955599149 cc不继承 
+
+        40load,198155357 cc继承 
+        60load,780416359 cc继承 
+        80load,902270774 cc继承 
+
+        40load,198155357 b = 1000 us调度
+        60load,780416359 b = 1000 us调度
+        80load,902270774 b = 1000 us调度
+    Non-delayScheduling:
+        #40load,788169217
+        #60load,524663830
+        #80load,873612469
+        40load,601263658
+        60load,641844737
+        80load,919949864
+
+        40load,51759199 3paths
+        60load,175760185 3paths
+        80load,306758197 3paths
+    Drill:
+        40load,383207954
+        60load,200873053
+        80load,45670719
+    Conweave:
+        40load,970505855
+        60load,141478982
+        80load,46963078
+        80load,960142020 DirectSchedule
+        80load,899407865 RoundRobin
+    CONGA:
+        40load,764119928
+        #60load,941432007
+        60load,635076073
+        #80load,573999279
+        80load,782069836
+
+        80load,767117386 credit
+        40load,966434810 credit
+    Letflow:
+        40load,458576538
+        60load,829232068
+        #80load,455900717
+        80load,571191848
 IRN:
     RoundByRound :
         60load,638175388
         80load,803973614
         60load,416820831 lat*=0.001
         80load,721268190 lat*=0.001
+
+        60load,273428175 b = 1000 us调度
+        80load,341413202 b = 1000 us调度
+
+        60load,963699441 b = 2000 us调度
+        80load,744837666 b = 2000 us调度
     ECMP : 
         60load,987814755
         80load,975024979
         60load,160802108 fct = ct - at
         80load,727231176 fct = ct - at
+
+        80load,611134206 credit
     RoundRobin : 
         60load,773520612
         80load,415281213
         60load,200347495 fct = ct - at
         80load,383670348 fct = ct - at
+    Non-delayScheduling:
+        #60load,943167503
+        #80load,810033550
+
+        60load,999206114
+        80load,176863282
+
+        60load,930272968 3paths
+        80load,775977376 3paths
+    Drill:
+        80load,666627544
+    CONGA:
+        80load,505155384
+
+        80load,964233254 credit
+    Letflow:
+        80load,260442285
+motivation:
+    ECMP:
+        28-30,309882029 320000
+        28-31,892609798 320000
+        28-30,455391733 640000
+        28-31,932819302 640000
+        28-30,666786149 64000
+        28-31,995928738 64000
+        28-30,801206582 16000
+        28-31,538519897 16000
+HPCC:
+    RoundByRound :
+        20load,361379254 b = 2000 us调度
+        40load,6968186 b = 2000 us调度
+        60load,565178509 b = 2000 us调度
+        80load,416900025 b = 2000 us调度
+        80load,865569984 b = 1000 us调度
+    ECMP : 
+        40load,161192059
+        60load,331311281
+        80load,444989585
+        
+        80load,132903161 credit
+        40load,457892424 credit
+    RoundRobin : 
+        40load,434441701
+        60load,404359101
+        80load,323152636
+    Non-delayScheduling:
+        #20load,223850907
+        #40load,150504290
+        #60load,190901345
+        #80load,228542209
+
+        40load,719789943
+        60load,353023102
+        80load,839275624
+
+        40load,8356456 3paths
+        60load,963222534 3paths
+        80load,620972810 3paths
+    Conga:
+        80load,49016173 DirectSchedule
+        80load,827430418 RoundRobin
+        80load,149665717 credit
+        40load,620807488 credit
+Timely:
+    RoundByRound :
+        80load,808965749 b = 1000 us调度
+        80load,897265638 b = 2000 us调度
+
+        80load,187432781 b = 2000 ct = carryTime*1000 curRound=3
+    ECMP : 
+        80load,723488375
+
+        80load,852415843 credit
+        40load,157717847 credit
+    RoundRobin : 
+        80load,271262482
+    Non-delayScheduling:
+        #80load,538143706
+        #80load,44579882
+        80load,467594178
+        80load,24777149 3paths
+    Conga:
+        80load,301774290 DirectSchedule
+        80load,959557304 RoundRobin
+        80load,108402022 credit
+        40load,376993288 credit

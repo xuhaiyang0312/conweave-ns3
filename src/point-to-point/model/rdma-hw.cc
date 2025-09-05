@@ -1021,19 +1021,36 @@ Ptr<RdmaQueuePair> RdmaHw::Switch2NextQP(Ptr<RdmaQueuePair> qp) {
             nextQP->mlx.m_targetRate = qp->mlx.m_targetRate;
             nextQP->mlx.m_alpha = qp->mlx.m_alpha;
             nextQP->mlx.m_alpha_cnp_arrived = qp->mlx.m_alpha_cnp_arrived;
-            nextQP->mlx.m_eventDecreaseRate = qp->mlx.m_eventDecreaseRate;
+            // nextQP->mlx.m_eventDecreaseRate = qp->mlx.m_eventDecreaseRate;
+            int64_t decreaseEventInterval = qp->mlx.m_eventDecreaseRate.GetTs() - Simulator::Now().GetTimeStep();
+            nextQP->mlx.m_eventDecreaseRate = Simulator::Schedule(NanoSeconds(decreaseEventInterval>0?decreaseEventInterval:-decreaseEventInterval),&RdmaHw::RateIncEventTimerMlx, this, nextQP);
             nextQP->mlx.m_decrease_cnp_arrived = qp->mlx.m_decrease_cnp_arrived;
-            nextQP->mlx.m_eventUpdateAlpha = qp->mlx.m_eventUpdateAlpha;
+            // nextQP->mlx.m_eventUpdateAlpha = qp->mlx.m_eventUpdateAlpha;
+            int64_t updateAlphaEventInterval = qp->mlx.m_eventUpdateAlpha.GetTs() - Simulator::Now().GetTimeStep();
+            nextQP->mlx.m_eventUpdateAlpha = Simulator::Schedule(NanoSeconds(updateAlphaEventInterval>0?updateAlphaEventInterval:-updateAlphaEventInterval),&RdmaHw::RateIncEventTimerMlx, this, nextQP);
             nextQP->mlx.m_first_cnp = qp->mlx.m_first_cnp;
-            nextQP->mlx.m_rpTimer = qp->mlx.m_rpTimer;
+            int64_t rpTimerInterval = qp->mlx.m_rpTimer.GetTs() - Simulator::Now().GetTimeStep();
+            nextQP->mlx.m_rpTimer = Simulator::Schedule(NanoSeconds(rpTimerInterval>0?rpTimerInterval:-rpTimerInterval),&RdmaHw::RateIncEventTimerMlx, this, nextQP);
             nextQP->mlx.m_rpTimeStage = qp->mlx.m_rpTimeStage;
         } else if (m_cc_mode == 3) {
             nextQP->hp.m_curRate = qp->hp.m_curRate;
+            nextQP->hp.m_lastGap = qp->hp.m_lastGap;
+            nextQP->hp.m_lastUpdateSeq = qp->hp.m_lastUpdateSeq;
+            nextQP->hp.m_incStage = qp->hp.m_incStage;
+            nextQP->hp.u = qp->hp.u;
+            for (uint32_t i = 0; i < IntHeader::maxHop; i++){
+                nextQP->hp.hop[i] = qp->hp.hop[i];
+                nextQP->hp.keep[i] = qp->hp.keep[i];
+            }
             if (m_multipleRate) {
                 for (uint32_t i = 0; i < IntHeader::maxHop; i++) nextQP->hp.hopState[i].Rc = qp->hp.hopState[i].Rc;
             }
         } else if (m_cc_mode == 7) {
             nextQP->tmly.m_curRate = qp->tmly.m_curRate;
+            nextQP->tmly.m_lastUpdateSeq = qp->tmly.m_lastUpdateSeq;
+            nextQP->tmly.m_incStage = qp->tmly.m_incStage;
+            nextQP->tmly.lastRtt = qp->tmly.lastRtt;
+            nextQP->tmly.rttDiff = qp->tmly.rttDiff;
         }else if (m_cc_mode==2){
             nextQP->pcn.m_w = qp->pcn.m_w;
         }

@@ -560,26 +560,23 @@ uint32_t SwitchNode::GetPktDelay(uint32_t pktTypeId, uint32_t pktNum)
         // uint32_t queueLen = pktTable.getQueueLen();
         uint32_t queueLen = m_mmu->GetUsedPortBytes(pktTypeId);
         uint32_t portNum = m_mmu->GetUsedPortNum()+(queueLen==0?1:0);
-        if(portNum > 128){
-            portNum = 128;
-        }
         // uint32_t totalQueueLen = pktTable.getTotalQueueLen();
         uint32_t totalQueueLen = m_mmu->GetUsedBufferTotal();
         // uint32_t totalQueueLen = pktTable.getTotalQueueLen();
         uint32_t latency = 0;
         if(totalQueueLen == 0){
             // latency = (pktNum) / ( 12.5 );
-            latency = 0;
+            latency = double(pktNum) / 12.5;
         }else{
             // latency = (queueLen + pktNum) / ( 12.5 * (queueLen + pktNum)/(totalQueueLen));
             // latency = double(totalQueueLen) / ( 12.5);
-            latency = double(queueLen) / ( 12.5/portNum);
+            latency = double(queueLen + pktNum) / ( 12.5/portNum);
             // latency = (totalQueueLen / 100000)*(queueLen + pktNum) / ( 12.5 * (queueLen + pktNum)/totalQueueLen);
         }
         if(latency==0){
             latency = 0;
         }
-        return uint32_t(ceil(latency*0.001));
+        return uint32_t(ceil(latency));
     }
 }
 
@@ -721,7 +718,6 @@ void SwitchNode::DoSwitchSend(Ptr<Packet> p, CustomHeader &ch, uint32_t outDev, 
     p->PeekPacketTag(t);
     uint32_t inDev = t.GetFlowId();
 
-    if(this->m_id == 134)
     /** NOTE:
      * ConWeave control packets have the high priority as ACK/NACK/PFC/etc with qIndex = 0.
      */

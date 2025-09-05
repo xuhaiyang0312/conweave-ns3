@@ -29,6 +29,7 @@
 // #include "ns3/NetworkPath.h"
 #include "ns3/network-monitor.h"
 #include "ns3/network-path.h"
+#include "ns3/credit-entity.h"
 #include "ns3/work-queue-element.h"
 #include "ns3/utility-function.h"
 #include "ns3/schedule-rdma.h"
@@ -195,8 +196,8 @@ bool conweave_pathAwareRerouting = true;
 
 /*------------------------ simulation variables -----------------------------*/
 uint64_t one_hop_delay = 1000;  // nanoseconds
-uint32_t cc_mode = 1;           // mode for congestion control, 1: DCQCN, 2: PCN
-uint32_t schedule_mode = 0;     // mode for schedule policy, 0: Round-by-Round, 1: FCFS
+uint32_t cc_mode = 1;           // mode for congestion control, 1: DCQCN, 2: PCN, 3: HPCC, 7:Timely
+uint32_t schedule_mode = 0;     // mode for schedule policy, 0: delayScheduling, 1: ECMP 2.RoundRobin 3.Non_delayScheduling 4.DirectSchedule
 bool enable_qcn = true, enable_pfc = true, use_dynamic_pfc_threshold = true;
 uint32_t packet_payload_size = 1000, l2_chunk_size = 0, l2_ack_interval = 0;
 double pause_time = 5;  // PFC pause, microseconds
@@ -223,6 +224,7 @@ FILE *uplink_output = NULL;
 FILE *conn_output = NULL;
 FILE *wqe_output = NULL;
 FILE *schedule_output = NULL;
+FILE *queueLen_output = NULL;
 
 std::string data_rate, link_delay, topology_file, flow_file;
 std::string flow_input_file = "flow.txt";
@@ -237,6 +239,7 @@ std::string conn_mon_file = "conn.txt";
 std::string est_error_output_file = "est_error.txt";
 std::string wqe_output_file = "wqe_output.txt";
 std::string schedule_output_file = "schedule_output.txt";
+std::string queueLen_output_file = "queueLen_output.txt";
 
 // CC params
 double alpha_resume_interval = 55, rp_timer = 300, ewma_gain = 1 / 16;
@@ -581,7 +584,12 @@ void qp_finish(FILE *fout, Ptr<RdmaQueuePair> q) {
     uint32_t dstIp = Settings::hostId2IpMap[wqe->dst];
     uint32_t dstTorId = Settings::hostIp2SwitchId[dstIp];
     std::string idleKey = wqe->targetPath->getIdleKey(wqe->src,dstTorId,wqe->targetPath->id);
-    wqe->targetPath->decreaseLoad(idleKey);
+    if(schedule_mode == 5){
+        Ptr<CreditEntity> crediteEntity = wqe->targetPath->getCreditData(idleKey);
+        crediteEntity->credit_SmartPollCQ();
+    }else{
+        wqe->targetPath->decreaseLoad(idleKey);
+    }
     scheduleRDMA->updateIdleTime(wqe);
     wqe->state = 5;
     // scheduleRDMA->C++;
@@ -1178,7 +1186,36 @@ void periodic_monitoring(FILE *fout_voq, FILE *fout_voq_detail, FILE *fout_uplin
   return;
 }
 
+/**
+ * @brief TOR Switch monitoring
+ * - VOQ number and uplink throughput at switches
+ * - the number of active connections at RNICS
+ */
+void queueLen_monitoring(FILE *fout_queueLen) 
+  {
+    uint64_t now = Simulator::Now().GetNanoSeconds();
+    uint32_t indev_30_27 = Settings::nbr2id[30][27];//inDev
+    uint32_t indev_30_28 = Settings::nbr2id[30][28];//inDev
+    uint32_t indev_31_27 = Settings::nbr2id[31][27];//inDev
+    uint32_t indev_31_28 = Settings::nbr2id[31][28];//inDev
+    Ptr<Node> node30 = n.Get(30);    // tor id
+    Ptr<Node> node31 = n.Get(31);    // tor id
+    auto swNode30 = DynamicCast<SwitchNode>(node30);
+    auto swNode31 = DynamicCast<SwitchNode>(node31);
+    uint32_t queueLen_30_27 = swNode30->m_mmu->GetUsedPortBytes(indev_30_27);
+    uint32_t queueLen_30_28 = swNode30->m_mmu->GetUsedPortBytes(indev_30_28);
+    uint32_t queueLen_31_27 = swNode31->m_mmu->GetUsedPortBytes(indev_31_27);
+    uint32_t queueLen_31_28 = swNode31->m_mmu->GetUsedPortBytes(indev_31_28);
+    fprintf(fout_queueLen, "%lu,%u,%u,%u\n", now, 30, queueLen_30_27, queueLen_30_28);
+    fprintf(fout_queueLen, "%lu,%u,%u,%u\n", now, 31, queueLen_31_27, queueLen_31_28);
 
+    if (Simulator::Now() < Seconds(flowgen_stop_time + 0.05)) 
+    {
+      // recursive callback
+      Simulator::Schedule(NanoSeconds(switch_mon_interval/10), &queueLen_monitoring, fout_queueLen);  // every 10us
+    }
+    return;
+  }
 // double PathConfig(Ptr<Node> srcNode, Ptr<Node> dstNode, Ptr<NetworkMonitor> networkMonitor)
 // {
 //     assert(srcNode->GetNodeType()==0 && dstNode->GetNodeType()==0);
@@ -1499,8 +1536,10 @@ int main (int argc, char *argv[])
           }else if (key.compare("SCHEDULE_OUTPUT_FILE") == 0) {
             conf >> schedule_output_file;
             std::cerr << "SCHEDULE_OUTPUT_FILE\t\t" << schedule_output_file << '\n';
-          }
-           else if (key.compare("HAS_WIN") == 0) {
+          }else if (key.compare("QUEUELEN_OUTPUT_FILE") == 0) {
+            conf >> queueLen_output_file;
+            std::cerr << "QUEUELEN_OUTPUT_FILE\t\t" << queueLen_output_file << '\n';
+          }else if (key.compare("HAS_WIN") == 0) {
               conf >> has_win;
               std::cerr << "HAS_WIN\t\t" << has_win << "\n";
           } else if (key.compare("GLOBAL_T") == 0) {
@@ -2060,7 +2099,7 @@ int main (int argc, char *argv[])
   }
 
   /* config load balancer's switches using ToR-to-ToR routing */
-  if (lb_mode == 3 || lb_mode == 6 || lb_mode == 9 || lb_mode==0) {  // Conga, Letflow, Conweave
+  if (lb_mode == 3 || lb_mode == 6 || lb_mode == 9 || lb_mode==0 || lb_mode==2) {  // Conga, Letflow, Conweave
     NS_LOG_INFO("Configuring Load Balancer's Switches");
     for (auto &pair : link_pairs) {
         Ptr<Node> probably_host = n.Get(pair.first);
@@ -2133,7 +2172,9 @@ int main (int argc, char *argv[])
                             pathRouteMap[pathRouteKey] = std::to_string(swSrcId)+",("+std::to_string(path_ports[0])
                                                 +"),"+std::to_string(next1->GetId())+",("+std::to_string(path_ports[1])
                                                 +"),"+std::to_string(nexts2[0]->GetId());
-                            if (lb_mode == 0) {
+                            swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                                .insert(pathId);
+                            if (lb_mode == 2) {
                                 swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                     .insert(pathId);
                             }
@@ -2174,7 +2215,11 @@ int main (int argc, char *argv[])
                                 pathRouteMap[pathRouteKey] = std::to_string(swSrcId)+","+std::to_string(next1->GetId())
                                                         +","+std::to_string(next2->GetId())+
                                                         ","+std::to_string(nexts3[0]->GetId());
-                                if (lb_mode == 0) {
+                                // if (lb_mode == 0|| lb_mode == 9) {
+                                    swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                        .insert(pathId);
+                                // }
+                                if (lb_mode == 2) {
                                     swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                         .insert(pathId);
                                 }
@@ -2221,7 +2266,11 @@ int main (int argc, char *argv[])
                                                         +","+std::to_string(next2->GetId())+
                                                         ","+std::to_string(next3->GetId());
                                                         +","+std::to_string(nexts4[0]->GetId());
-                                    if (lb_mode == 0) {
+                                    // if (lb_mode == 0|| lb_mode == 9) {
+                                        swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
+                                            .insert(pathId);
+                                    // }
+                                    if (lb_mode == 2) {
                                         swSrc->m_mmu->m_ecmpRouting.m_ecmpRoutingTable[swDstId]
                                             .insert(pathId);
                                     }
@@ -2298,7 +2347,10 @@ int main (int argc, char *argv[])
             Ptr<Node> node = i->first;
             Ptr<SwitchNode> sw = DynamicCast<SwitchNode>(node);  // switch
             NS_LOG_INFO("Switch Info - ID:%u, ToR:%d\n" % (sw->GetId(), sw->m_isToR));
-            if (lb_mode == 0) {
+            // if (lb_mode == 0 || lb_mode == 9) {
+                sw->m_mmu->m_ecmpRouting.SetSwitchInfo(sw->m_isToR, sw->GetId());
+            // }
+            if (lb_mode == 2) {
                 sw->m_mmu->m_ecmpRouting.SetSwitchInfo(sw->m_isToR, sw->GetId());
             }
             if (lb_mode == 3) {
@@ -2355,8 +2407,9 @@ int main (int argc, char *argv[])
   }
 
   //调度算法
-  uint32_t Capacity = 10, roundMax = 30;
+  uint32_t Capacity = 10, roundMax = 15;
   schedule_output = fopen(schedule_output_file.c_str(), "w");  
+  queueLen_output = fopen(queueLen_output_file.c_str(), "w");  
 //   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(0.2,log(19));
   Ptr<UtilityFunction> uf = CreateObject<UtilityFunction>(-0.1);
   std::vector<Ptr<NetworkPath>> pathList;
@@ -2449,8 +2502,8 @@ int main (int argc, char *argv[])
             server->AggregateObject(scheduleRDMA);
             // rdmaHw->scheduleRDMA = scheduleRDMA;
             if(scheduleRDMA->WQEs.size()>0 || scheduleRDMA->arrivedWQEs.size()>0){
-                Simulator::Schedule(Seconds(2 + (i) * 0.00000001), &ScheduleSimulator,scheduleRDMA);
-                // Simulator::Schedule(Seconds(2), &ScheduleSimulator,scheduleRDMA);
+                // Simulator::Schedule(Seconds(2 + (i) * 0.00000001), &ScheduleSimulator,scheduleRDMA);
+                Simulator::Schedule(Seconds(2), &ScheduleSimulator,scheduleRDMA);
             }
         }  
     }
@@ -2506,6 +2559,8 @@ int main (int argc, char *argv[])
 
   Simulator::Schedule(Seconds(flowgen_start_time), &periodic_monitoring, voq_output,
   voq_detail_output, uplink_output, conn_output, &lb_mode);
+
+//   Simulator::Schedule(Seconds(flowgen_start_time), &queueLen_monitoring, queueLen_output);
 
 //   wqe_output = fopen("/home/seu/repos/ns-3/ns-allinone-3.19/ns-3.19/mix/output/123/123_wqe_res.txt", "w");
     wqe_output = fopen(wqe_output_file.c_str(), "w");  

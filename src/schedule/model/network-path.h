@@ -17,6 +17,7 @@
 #include "ns3/ptr.h"
 #include "ns3/settings.h"
 #include "ns3/simulator.h"
+#include "ns3/credit-entity.h"
 
 namespace ns3 {
 
@@ -45,6 +46,9 @@ public:
     void decreaseLoad(std::string idleKey);
     // 打印路径信息
     void print() const;
+
+    std::unordered_map<std::string, Ptr<CreditEntity>> creditData;
+    Ptr<CreditEntity> getCreditData(std::string idleKey);
 };
 
 } // namespace ns3

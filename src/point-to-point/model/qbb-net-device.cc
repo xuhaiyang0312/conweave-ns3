@@ -101,6 +101,12 @@ Ptr<Packet> RdmaEgressQueue::DequeueQindex(int qIndex) {
         EcmpDataTag ecmpDataTag;
         ecmpDataTag.SetHopCount(0);
         ecmpDataTag.SetPathId(qp->pathId);//设置pathId 
+        // if(qp->m_flow_id == 18){
+        //     std::cout<<Simulator::Now().GetTimeStep()<<" "<<qp->m_size<<" "<<qp->snd_nxt<<" "<<qp->snd_una<<" "<<qp->m_nextAvail.GetTimeStep()<<"\n";
+        // }
+        // if(qp->m_flow_id == 19){
+        //     std::cout<<Simulator::Now().GetTimeStep()<<" "<<qp->m_size<<" "<<qp->snd_nxt<<" "<<qp->snd_una<<" "<<qp->m_nextAvail.GetTimeStep()<<"\n";
+        // }
         p->AddPacketTag(ecmpDataTag);
         m_rrlast = qIndex;
         m_qlast = qIndex;
@@ -523,6 +529,7 @@ bool QbbNetDevice::TransmitStart(Ptr<Packet> p) {
     Time txTime = Seconds(m_bps.CalculateTxTime(p->GetSize()));//RNIC全速率传输这个packet，这个时间与qp本身的间隔时间不同
     Time txCompleteTime = txTime + m_tInterframeGap;
     NS_LOG_LOGIC("Schedule TransmitCompleteEvent in " << txCompleteTime.GetSeconds() << "sec");
+    // std::cout<<Simulator::Now().GetTimeStep()<<" : Schedule TransmitCompleteEvent in " << txCompleteTime.GetNanoSeconds() << "ns\n";
     Simulator::Schedule(txCompleteTime, &QbbNetDevice::TransmitComplete, this);
 
     bool result = m_channel->TransmitStart(p, this, txTime);

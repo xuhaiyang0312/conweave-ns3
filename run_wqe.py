@@ -115,8 +115,11 @@ lb_modes = {
 
 schedule_modes = {
     "Round-by-Round": 0,
-    "FCFS-ECMP": 1,
-    "FCFS-RoundRobin":2
+    "ECMP": 1,
+    "RoundRobin":2,
+    "Non-delay-Scheduling":3,
+    "DirectSchedule":4,
+    "Credit":5
 }
 
 topo2bdp = {
@@ -370,7 +373,7 @@ def main():
     qlen_mon_start = flowgen_start_time
     qlen_mon_end = flowgen_stop_time
 
-    if (cc_mode == 1):  # DCQCN
+    if (cc_mode == 1 or cc_mode == 3 or cc_mode == 7):  # DCQCN
         ai = 10 * bw / 25
         hai = 25 * bw / 25
         dctcp_ai = 1000

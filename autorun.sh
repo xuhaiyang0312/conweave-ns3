@@ -13,7 +13,8 @@ cecho(){  # source: https://stackoverflow.com/a/53463162/2886168
 cecho "GREEN" "Running RDMA Network Load Balancing Simulations (leaf-spine topology)"
 
 TOPOLOGY="leaf_spine_128_100G_OS2" # or, fat_k8_100G_OS2
-NETLOAD="50" # network load 50%
+#NETLOAD="50" # network load 50%
+NETLOAD="80" # network load 50%
 RUNTIME="0.1" # 0.1 second (traffic generation)
 
 cecho "YELLOW" "\n----------------------------------"

@@ -36,7 +36,7 @@ public:
     std::vector<Ptr<WQE>> finishedWQEs; //已调度的WQE(可能未完成)
     std::vector<Ptr<WQE>> arrivedWQEs; // 已经到达的WQE(可能未调度)
     // <dstTorId,<size,WQE>> 根据size排序的arrivedWQEs
-    std::map<uint32_t,std::multimap<uint32_t,Ptr<WQE>,std::greater<uint32_t>>> arrivedWQEMap;
+    std::map<uint32_t,std::multimap<uint32_t,Ptr<WQE>,std::less<uint32_t>>> arrivedWQEMap;
     std::map<std::uint32_t, Ptr<WQE>> WQEMap;
     Ptr<Node> node;
     std::unordered_map<std::uint32_t, Ptr<Node>> nodeMap;
@@ -61,6 +61,9 @@ public:
     std::vector<Ptr<WQE>> RoundbyRound(uint32_t round);
     std::vector<Ptr<WQE>> FCFS_ECMP();
     std::vector<Ptr<WQE>> FCFS_RoundRobin();
+    std::vector<Ptr<WQE>> Non_delayScheduling();
+    std::vector<Ptr<WQE>> DirectSchedule();
+    std::vector<Ptr<WQE>> CreditSchedule();
     void CIncrement(uint32_t incValue);
 
     void CDecrement(uint32_t decValue);

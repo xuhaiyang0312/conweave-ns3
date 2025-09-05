@@ -32,12 +32,15 @@
 #include <cstdint>
 #include <algorithm>
 #include "ns3/work-queue-element.h"
+#include "ns3/credit-entity.h"
 NS_LOG_COMPONENT_DEFINE ("Network-Path");
 
 using namespace ns3;
 using namespace std;
 namespace ns3 {
-    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0) {}
+    NetworkPath::NetworkPath() : src(0), dst(0), velocity(0), hopNum(0) {
+
+    }
   
         // 打印函数
         void NetworkPath::print() const {
@@ -80,6 +83,7 @@ namespace ns3 {
             load[idleKey] = 0;
         }
         load[idleKey]++;
+        // assert(load[idleKey] <= 10);
     }
 
     void NetworkPath::decreaseLoad(std::string idleKey){
@@ -88,4 +92,12 @@ namespace ns3 {
         }
         load[idleKey]--;
     }
-  }
+
+    Ptr<CreditEntity> NetworkPath::getCreditData(std::string idleKey){
+        if(creditData.find(idleKey) == creditData.end()){
+            creditData[idleKey] = CreateObject<CreditEntity>();
+        }
+        return creditData[idleKey];
+    }
+
+}
